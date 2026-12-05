@@ -7,10 +7,17 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { chromium } = require('playwright');
+const { launch } = require('./helpers/browser.cjs');
 let browser;
-before(async () => { browser = await chromium.launch({ channel: 'chrome', headless: true }); });
+before(async () => { browser = await launch(); });
 after(async () => { await browser?.close(); });
+
+// Firefox incluye un paso de Tab nativo en <video> aunque no tenga controls.
+// Esta suite compara el orden de los controles del sitio después de ese paso.
+async function tabToControl(page, key = 'Tab') {
+  await page.keyboard.press(key);
+  if (await page.evaluate(() => document.activeElement?.tagName === 'VIDEO')) await page.keyboard.press(key);
+}
 
 async function fixture(t, controls = '', platform = 'vix') {
   // fixture significa escenario de prueba: una página pequeña y controlada.
@@ -66,9 +73,9 @@ test('real Tab navigation and one activation per Enter/Space on custom buttons',
   const p = await fixture(t, '<button id="play" tabindex="-1" data-testid="play-btn"></button><div id="mute" tabindex="-1" data-testid="volume-btn"></div>');
   await p.evaluate(() => { window.clicks = 0; document.querySelector('#mute').addEventListener('click', () => clicks++); });
   await p.locator('#before').focus();
-  await p.keyboard.press('Tab');
+  await tabToControl(p);
   assert.equal(await p.evaluate(() => document.activeElement.id), 'play');
-  await p.keyboard.press('Tab');
+  await tabToControl(p);
   assert.equal(await p.evaluate(() => document.activeElement.id), 'mute');
   await p.keyboard.press('Enter');
   await p.keyboard.press('Space');
@@ -127,7 +134,7 @@ test('fallback stays visible while focused, and disappears after normal Tab out'
   });
   assert.equal(await p.locator('#kwsr-fallback-player-controls').isVisible(), true);
   assert.equal(await p.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Pantalla completa');
-  await p.keyboard.press('Tab');
+  await tabToControl(p);
   assert.equal(await p.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Cerrar panel');
   await p.locator('#kwsr-fallback-player-controls').waitFor({ state: 'hidden' });
   assert.equal(await p.locator('#kathware-overlay-panel').isVisible(), true);
@@ -187,7 +194,7 @@ test('ViX keepAlive emits one bubbling movement and Tab reveals hidden controls'
     document.querySelector('#video-player').addEventListener('mousemove', () => { controls.style.display = 'block'; });
   });
   await p.locator('#before').focus();
-  await p.keyboard.press('Tab');
+  await tabToControl(p);
   assert.equal(await p.evaluate(() => document.activeElement.id), 'play');
   assert.equal(await p.evaluate(() => moves), 1);
 });
@@ -222,18 +229,18 @@ test('focused native controls survive visual auto-hide and normal arrow, Tab and
     });
   });
   await p.locator('#before').focus();
-  await p.keyboard.press('Tab');
+  await tabToControl(p);
   assert.equal(await p.evaluate(() => document.activeElement.id), 'controls');
   await p.locator('#video-player').evaluate(el => el.classList.add('sleep'));
   assert.equal(await p.locator('#controls').evaluate(el => getComputedStyle(el).opacity), '1');
   assert.equal(await p.locator('#controls').isVisible(), true);
   await p.keyboard.press('ArrowRight');
   assert.equal(await p.evaluate(() => document.activeElement.id), 'volume');
-  await p.keyboard.press('Shift+Tab');
+  await tabToControl(p, 'Shift+Tab');
   assert.equal(await p.evaluate(() => document.activeElement.id), 'play');
-  await p.keyboard.press('Tab');
+  await tabToControl(p);
   assert.equal(await p.evaluate(() => document.activeElement.id), 'volume');
-  await p.keyboard.press('Tab');
+  await tabToControl(p);
   assert.equal(await p.evaluate(() => document.activeElement.id), 'after');
   assert.equal(await p.locator('#controls').isVisible(), false);
 });
@@ -249,7 +256,7 @@ test('only the current player is pinned and closed menus stay closed', async t =
   await p.locator('#before').focus();
   await p.keyboard.press('ArrowDown');
   assert.equal(await p.evaluate(() => mainMoves), 0);
-  await p.keyboard.press('Tab');
+  await tabToControl(p);
   assert.equal(await p.evaluate(() => document.activeElement.id), 'play');
   assert.equal(await p.locator('#controls').getAttribute('data-kwsr-focus-controls'), '');
   assert.equal(await p.locator('#menu-controls').getAttribute('data-kwsr-focus-controls'), null);
@@ -265,7 +272,7 @@ test('SubtitleReader settings preserve native visibility through Tab and Shift+T
   await p.locator('#controls').evaluate(el=>el.style.display='none');
   assert.equal(await p.locator('#controls').isVisible(),true);
   assert.equal(await p.locator('#kwsr-fallback-player-controls').isVisible(),false);
-  await p.keyboard.press('Tab');await p.keyboard.press('Shift+Tab');
+  await tabToControl(p);await tabToControl(p, 'Shift+Tab');
   assert.equal(await p.locator('#controls').isVisible(),true);
   await p.locator('#before').focus();
   await p.locator('#controls').waitFor({state:'hidden'});

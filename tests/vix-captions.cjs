@@ -7,25 +7,26 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { chromium } = require('playwright');
+const { launch } = require('./helpers/browser.cjs');
 let browser;
-before(async () => { browser = await chromium.launch({ channel: 'chrome', headless: true }); });
+before(async () => { browser = await launch(); });
 after(async () => { await browser?.close(); });
 async function setup(t, lines = '<p>Primera frase</p>') {
   const p = await browser.newPage();
   t.after(() => p.close());
-  await p.setContent(`<style>#video-player {width:600px} p {display:table}</style>
-    <div id="kathware-overlay-root">Panel</div><div id="video-player"><div id="captions">${lines}</div></div>`);
+  await p.setContent(`<style>#video-player {position:relative;width:600px;height:360px} video{width:600px;height:360px} #captions{position:absolute;bottom:40px} p {display:table}</style>
+    <div id="kathware-overlay-root">Panel</div><div id="video-player"><video></video><div id="captions">${lines}</div></div>`);
   await p.evaluate(() => {
     window.spoken = [];
     window.ready = true;
     window.KWSR = {
-      state: { effectiveFuente: 'visual' }, CFG: {},
+      state: { effectiveFuente: 'visual', extensionActiva:true, currentVideo:document.querySelector('video') }, CFG: {},
       utils: { normalize: s => String(s || '').replace(/\s+/g, ' ').trim() },
       platforms: { getPlatform: () => 'vix', platformSelectors: () => ['#video-player div > p'], platformCapabilities: () => ({}) },
       voice: { shouldReadNow: () => ready, leerTextoAccesible: text => spoken.push(text) }
     };
   });
+  await p.addScriptTag({ path: path.join(__dirname, '../Extension/content/core/kwsr.renderers.js') });
   await p.addScriptTag({ path: path.join(__dirname, '../Extension/content/core/kwsr.visual.js') });
   await p.evaluate(() => KWSR.visual.startVisual());
   return p;

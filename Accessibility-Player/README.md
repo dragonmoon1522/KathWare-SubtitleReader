@@ -1,7 +1,7 @@
 # KathWare Accessibility Player
 
 **Autora:** Katherine Vargas · [KathWare](https://kathware.com.ar)
-**Documentación actualizada:** 25/11/2026
+**Documentación actualizada:** 05/12/2026
 
 Accessibility Player es el reproductor que desarrollo para abrir archivos locales
 de audio o video y escuchar sus subtítulos. Podés usar tu lector de pantalla o
@@ -10,6 +10,13 @@ elegir una de las voces disponibles en el navegador.
 Mantengo su documentación y su historial separados de SubtitleReader. También
 documento aparte la adaptación para WPCode Lite: instalar el snippet en mi sitio
 y usar el reproductor local son entregas distintas.
+
+## Desarrollo 3.1.0-beta
+
+Agrega OCR local e IA opcional, con los módulos de reconocimiento y voz de
+SubtitleReader. [Instrucciones, compilación autónoma y límites](../docs/ocr-ia-3.1.md).
+Los controles de reproducción y la carga SRT/VTT siguen disponibles. La beta se
+prueba por separado de la versión publicada del sitio.
 
 ## Probar el reproductor local
 

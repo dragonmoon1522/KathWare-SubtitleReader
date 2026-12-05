@@ -50,30 +50,8 @@
   let lastSelectorScan = -Infinity;
   let selectorVideo = null, selectorSource = "";
 
-  // ---------------------------------------------------------------------------
-  // Plataforma
-  // ---------------------------------------------------------------------------
-  function platform() {
-    return KWSR.platforms?.getPlatform?.() || "generic";
-  }
-
-  function caps() {
-    const p = platform();
-    return KWSR.platforms?.platformCapabilities?.(p) || {};
-  }
-
-  function isNetflix() {
-    return platform() === "netflix";
-  }
-
-  function isMax() {
-    return platform() === "max";
-  }
-
-  function isDisney() {
-    return platform() === "disney";
-  }
-
+  // Las políticas de texto se eligen por el renderizador detectado.
+  const renderer = () => S.visualSelectorChoice?.source || 'generic';
   // ---------------------------------------------------------------------------
   // Evitar leer UI propia
   // ---------------------------------------------------------------------------
@@ -185,14 +163,12 @@
   }
 
   function getSelectorCandidates() {
-    const p = platform();
-    return KWSR.platforms?.selectorCandidates?.(p) ||
-      (KWSR.platforms?.platformSelectors?.(p) || []).map(selector => ({ selector, source: p, fallback: false }));
+    return KWSR.renderers?.candidates?.({ includeIncremental: false }) || [];
   }
 
   function getFreshNodesBySelector(sel) {
     try {
-      return Array.from(document.querySelectorAll(sel)).filter(n => !isInsideKathWareUI(n));
+      return (KWSR.renderers?.query?.(sel) || Array.from(document.querySelectorAll(sel))).filter(n => !isInsideKathWareUI(n));
     } catch {
       return [];
     }
@@ -205,7 +181,7 @@
       if (!isVisible(node) || isInsideKathWareUI(node)) return false;
       if (node.closest("button,a,input,select,textarea,label,option,[role='button'],[role='slider'],[role='menu'],[role='dialog'],[role='listbox'],[role='option'],[inert]")) return false;
       let hint = false;
-      for (let el = node; el; el = el.parentElement) {
+      for (let el = node; el; el = el.parentElement || el.getRootNode?.().host) {
         const style = getComputedStyle(el);
         if (el.hidden || style.display === "none" || style.visibility === "hidden" ||
             style.visibility === "collapse" || Number(style.opacity || 1) <= 0.01) return false;
@@ -224,7 +200,7 @@
 
   function readSelectorCandidate(candidate) {
     if (!candidate) return null;
-    if (candidate.source === "vix") return getGroupedLineCandidate("vix", candidate.fallback);
+    if (candidate.source === "grouped-table") return getGroupedLineCandidate("grouped-table", candidate.fallback, candidate.selector);
     let nodes = getFreshNodesBySelector(candidate.selector);
     if (candidate.fallback) {
       nodes = nodes.filter(node => validFallbackNode(node));
@@ -239,20 +215,17 @@
   // ---------------------------------------------------------------------------
   // El contenedor usa clases dinámicas. La señal estable validada es estructural:
   // todos sus hijos directos son <p> visibles con display: table.
-  function getGroupedLineCandidate(source = platform(), fallback = false) {
-    if (source !== "vix") return null;
-
-    const root = document.querySelector("#video-player");
-    if (!root) return null;
+  function getGroupedLineCandidate(source = renderer(), fallback = true, selector = '#video-player div > p, .lura-video-container div > p, [data-caption-lines] > p') {
+    if (source !== "grouped-table") return null;
 
     const candidates = [];
-
-    for (const container of root.querySelectorAll("div")) {
+    const containers = new Set(getFreshNodesBySelector(selector).map(line => line.parentElement).filter(Boolean));
+    for (const container of containers) {
       if (!isVisible(container) || isInsideKathWareUI(container)) continue;
       if (fallback && !validFallbackNode(container, false)) continue;
       // Un padre transparente puede conservar dimensiones y texto en sus hijos.
       let hidden = false;
-      for (let el = container; el; el = el.parentElement) {
+      for (let el = container; el; el = el.parentElement || el.getRootNode?.().host) {
         const style = getComputedStyle(el);
         if (el.hidden || style.display === "none" || style.visibility === "hidden" || Number(style.opacity || 1) <= 0.01) {
           hidden = true;
@@ -468,7 +441,7 @@
     // - una vez en spans internos
     // - y otra vez como bloque completo con <br>
     // -------------------------------------------------------------------------
-    if (p === "netflix") {
+    if (p === "timedtext") {
       for (const n of nodes) {
         const el = n?.nodeType === 1 ? n : n?.parentElement;
         if (!el) continue;
@@ -513,7 +486,7 @@
     // -------------------------------------------------------------------------
     // MAX
     // -------------------------------------------------------------------------
-    if (p === "max") {
+    if (p === "cue-rows") {
       const parts = [];
       let key = "";
       const seen = new Set();
@@ -566,7 +539,7 @@
       const t = normalize(n.textContent || n.innerText || "");
       if (!t) continue;
 
-      if (p === "disney" && isLanguageMenuText(t)) continue;
+      if (p === "hive" && isLanguageMenuText(t)) continue;
       if (looksLikeNoise(n, t)) continue;
 
       if (!key) key = containerKeyForNode(n);
@@ -631,11 +604,9 @@
     if (S.modoNarradorGlobal === "off") return { ...base, status: "off" };
     if (!S.currentVideo) return { ...base, status: "no-video" };
     if (S.effectiveFuente === "track") return { ...base, status: "track" };
-    const live = KWSR.consoleRenderers?.getRendererText?.(platform());
-    if (live?.text) return { ...base, status: "matched", selected: { selector: live.selector, source: platform(), fallback: false } };
-    let shadow = null;
-    try { shadow = KWSR.openShadowCaptions?.getCandidate?.(); } catch {}
-    if (shadow?.text) return { ...base, status: "matched", selected: { selector: "Shadow DOM abierto", source: "open-shadow", fallback: true } };
+    if (["ocr", "ai"].includes(S.effectiveFuente)) return { ...base, status: S.effectiveFuente, selected: { source: S.effectiveFuente }, recognition: KWSR.recognition?.getState?.() || null };
+    const live = KWSR.incremental?.getRendererText?.();
+    if (live?.text) return { ...base, status: "matched", selected: { selector: live.selector, source: live.kind, fallback: true } };
     return { status: "waiting", ...base };
   }
 
@@ -682,8 +653,8 @@
 
     S._visualLastDeltaStrict = "";
     S._visualLastDeltaLoose = "";
-    S._nfLastStrict = "";
-    S._nfLastAt = 0;
+    S._blockLastStrict = "";
+    S._blockLastAt = 0;
     S.lastVisualSeen = "";
   }
 
@@ -697,7 +668,7 @@
 
     requestAnimationFrame(() => {
       S._visualScheduled = false;
-      pollVisualTick(true, reasonNode);
+      KWSR.visual.pollVisualTick(true, reasonNode);
     });
   }
 
@@ -717,14 +688,14 @@
   // Iniciar visual
   // ---------------------------------------------------------------------------
   function startVisual() {
-    const p = platform();
+    const p = renderer();
 
     S.visualSelectors = getSelectors();
     S.visualSelectorUsed = pickBestSelector(p, true);
 
     stopVisualObserver();
 
-    const useDocObserver = !!caps().visualDocObserver;
+    const useDocObserver = true;
 
     try {
       S.visualObserver = new MutationObserver((mutations) => {
@@ -751,9 +722,12 @@
         childList: true,
         subtree: true,
         characterData: true,
-        ...(p === "vix" ? { attributes: true, attributeFilter: ["class", "style", "hidden"] } : {})
+        attributes: true, attributeFilter: ["class", "style", "hidden"]
       });
 
+      for (const root of KWSR.renderers?.roots?.() || []) {
+        if (root !== document) S.visualObserver.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["class", "style", "hidden"] });
+      }
       S.visualObserverActive = true;
 
       if (DEBUG()) {
@@ -782,11 +756,6 @@
     if (!KWSR.voice?.shouldReadNow?.()) return;
     if (S.effectiveFuente !== "visual") return;
 
-    // Conservar el disparo de los bancos primarios ya validados. El respaldo
-    // periódico permite buscar y recuperar los candidatos de compatibilidad.
-    if (!fromObserver && S.visualObserverActive && platform() !== "vix" &&
-        S.visualSelectorChoice?.fallback === false) return;
-
     if (fromObserver) {
       if (!S.visualDirty) return;
       S.visualDirty = false;
@@ -794,7 +763,7 @@
 
     if (reasonNode && isInsideKathWareUI(reasonNode)) return;
 
-    const p = platform();
+    const p = renderer();
 
     if (!S.visualSelectors) {
       S.visualSelectors = getSelectors();
@@ -808,13 +777,13 @@
     let visualResult = null;
 
     const choice = S.visualSelectorChoice || { selector: S.visualSelectorUsed, source: p, fallback: false };
-    if (choice.source === "vix") {
+    if (choice.source === "grouped-table") {
       visualResult = readSelectorCandidate(choice);
       if (DEBUG()) {
         const snapshot = JSON.stringify({ text: visualResult?.text || "", lines: visualResult?.lineCount || 0 });
         if (snapshot !== S._vixVisualDebugSnapshot) {
           S._vixVisualDebugSnapshot = snapshot;
-          KWSR.log?.(`VISUAL ViX candidate ${snapshot}`);
+          KWSR.log?.(`VISUAL grouped-table candidate ${snapshot}`);
         }
       }
     } else {
@@ -828,11 +797,11 @@
     // -------------------------------------------------------------------------
     if (!text) {
       const emptyNow = performance.now();
-      const p2 = platform();
+      const p2 = renderer();
 
       // Netflix a veces vacía el subtítulo un instante y lo vuelve a insertar igual.
       // No liberamos el bloqueo de repetición enseguida o el mismo subtítulo entra como "nuevo".
-      if (p2 === "netflix") {
+      if (p2 === "timedtext") {
         S._visualLastEmptyAt = emptyNow;
 
         const graceMs = 900;
@@ -845,7 +814,7 @@
 
       S._visualCueActive = false;
       S._visualLastEmptyAt = emptyNow;
-      if (p === "vix") {
+      if (p === "grouped-table") {
         // Una frase idéntica después de un intervalo vacío es otro subtítulo.
         S._visualLastStrict = "";
         S._visualLastLoose = "";
@@ -879,14 +848,10 @@
     // =========================================================================
     // DISNEY
     // =========================================================================
-    if (isDisney()) {
+    if (renderer() === "hive") {
       const sameKey = key && key === (S._visualLastKey || "");
-      const minRepeatMs = 600;
 
-      if (sameExactish && sameKey) {
-        const dt = now - (S._visualLastAt || 0);
-        if (!fromObserver || dt < minRepeatMs) return;
-      }
+      if (sameExactish && S._visualCueActive) return;
 
       S._visualLastText = text;
       S._visualLastKey = key || "";
@@ -899,7 +864,7 @@
       if (tNow != null) S._visualLastVideoTimeSec = tNow;
 
       if (DEBUG()) {
-        KWSR.log?.("VISUAL disney speak", { text, lineParts, lineCount });
+        KWSR.log?.("VISUAL hive speak", { text, lineParts, lineCount });
       }
 
       KWSR.voice?.leerTextoAccesible?.(text);
@@ -909,7 +874,7 @@
     // =========================================================================
     // NETFLIX
     // =========================================================================
-    if (isNetflix()) {
+    if (renderer() === "timedtext") {
       const settleMs = 120;
 
       if (S._visualCueActive && sameExactish) {
@@ -930,17 +895,17 @@
 
       if (sameExactish) return;
 
-      const sameNetflixRecent =
+      const sameBlockRecent =
         strict &&
-        strict === (S._nfLastStrict || "") &&
-        (now - (S._nfLastAt || 0)) < 4000;
+        strict === (S._blockLastStrict || "") &&
+        (now - (S._blockLastAt || 0)) < 4000;
 
-      if (sameNetflixRecent) {
+      if (sameBlockRecent) {
         if (DEBUG()) {
-          KWSR.log?.("VISUAL netflix suppress exact recent repeat", {
+          KWSR.log?.("VISUAL timedtext suppress exact recent repeat", {
             text,
             strict,
-            age: Math.round(now - (S._nfLastAt || 0))
+            age: Math.round(now - (S._blockLastAt || 0))
           });
         }
         return;
@@ -957,11 +922,11 @@
 
       if (tNow != null) S._visualLastVideoTimeSec = tNow;
 
-      S._nfLastStrict = strict;
-      S._nfLastAt = now;
+      S._blockLastStrict = strict;
+      S._blockLastAt = now;
 
       if (DEBUG()) {
-        KWSR.log?.("VISUAL netflix speak", { text, lineParts, lineCount });
+        KWSR.log?.("VISUAL timedtext speak", { text, lineParts, lineCount });
       }
 
       KWSR.voice?.leerTextoAccesible?.(text);
@@ -971,7 +936,7 @@
     // =========================================================================
     // MAX
     // =========================================================================
-    if (isMax()) {
+    if (renderer() === "cue-rows") {
       const sameKey = key && key === (S._visualLastKey || "");
       const settleMs = 80;
 
@@ -1016,7 +981,7 @@
           if (tNow != null) S._visualLastVideoTimeSec = tNow;
 
           if (DEBUG()) {
-            KWSR.log?.("VISUAL max delta", { delta, text, lineParts, lineCount });
+            KWSR.log?.("VISUAL cue-rows delta", { delta, text, lineParts, lineCount });
           }
 
           KWSR.voice?.leerTextoAccesible?.(delta);
@@ -1038,7 +1003,7 @@
       if (tNow != null) S._visualLastVideoTimeSec = tNow;
 
       if (DEBUG()) {
-        KWSR.log?.("VISUAL max full", { text, lineParts, lineCount });
+        KWSR.log?.("VISUAL cue-rows full", { text, lineParts, lineCount });
       }
 
       KWSR.voice?.leerTextoAccesible?.(text);
@@ -1065,7 +1030,7 @@
   // Re-evaluar selector
   // ---------------------------------------------------------------------------
   function visualReselectTick() {
-    const p = platform();
+    const p = renderer();
     const next = pickBestSelector(p, true);
 
     if (next && next !== (S.visualSelectorUsed || "")) {
@@ -1078,6 +1043,7 @@
   // Export público
   // ---------------------------------------------------------------------------
   KWSR.visual = {
+    validFallbackNode,
     startVisual,
     stopVisualObserver,
     pollVisualTick,

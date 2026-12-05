@@ -1,3 +1,30 @@
+# Estado de distribución al 05/12/2026
+
+- Chrome: 3.0.0 estable aprobada; Edge usa el mismo ZIP aprobado.
+- Firefox: paquete estable 3.0.0 desde main; cambia sólo el manifest y agrega
+  la licencia. ID: `subtitlereader@kathware.com.ar`; mínimo de escritorio 140.
+- Beta: 3.1.0, con lectores reutilizables y OCR/IA en pruebas. No se publica aún.
+
+Para regenerar Firefox estable desde la beta:
+
+```sh
+python3 scripts/package_extension.py --target firefox --source-dir ../subtitlereader-estable/Extension
+```
+
+El ZIP contiene el manifest en su raíz, `background.scripts` para Firefox y la
+declaración de ausencia de recopilación de datos de la estable. La beta declara
+por separado los datos opcionales usados por IA. Al presentar por primera vez
+la estable en AMO se usa el ID anterior; para actualizar una publicación ya
+existente hay que conservar su ID. El paquete no se firma ni se presenta al
+crear el ZIP. Se carga temporalmente con about:debugging para pruebas.
+
+Validación del paquete estable: web-ext lint sin errores ni advertencias; carga
+como complemento temporal en Firefox real y pruebas de activación, panel,
+lectura DOM, pausa, reanudación y apagado. La validación con NVDA y las plataformas
+reales sigue siendo necesaria. [Paquetes en Mozilla](https://extensionworkshop.com/documentation/publish/package-your-extension/).
+
+Lo siguiente conserva el historial anterior de preparación.
+
 # Paquetes y navegadores — 3.0.0-beta
 
 **Estado al 20/11/2026:** `main` contiene 3.0.0 estable. Esta rama mantiene el

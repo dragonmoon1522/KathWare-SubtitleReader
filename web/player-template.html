@@ -1,5 +1,5 @@
-<!-- KathWare Accessibility Player 3.0.0. Fuente: player-template.html + kwsr.voice.js. -->
-<section id="kathware-local-player" aria-labelledby="kwp-title" data-version="3.0.0">
+<!-- KathWare Accessibility Player 3.1.0-beta. Fuente: player-template.html + kwsr.voice.js. -->
+<section id="kathware-local-player" aria-labelledby="kwp-title" data-version="3.1.0-beta">
   <h2 id="kwp-title">Reproductor accesible de KathWare</h2>
   <p>Cargá un archivo de audio o video y subtítulos SRT o VTT desde tu dispositivo.</p>
   <style>
@@ -32,6 +32,21 @@
     <button id="btnMute" type="button" disabled>Silenciar</button>
     <button id="btnFullscreen" type="button" disabled>Pantalla completa</button>
   </div>
+  <fieldset><legend>Fuente de subtítulos</legend>
+  <label for="kwp-source">Obtener subtítulos desde:</label>
+  <select id="kwp-source"><option value="track">Archivo SRT o VTT</option><option value="ocr">OCR local del video</option><option value="ai">IA con mi API key</option></select>
+  <label for="kwp-top">Inicio de la zona de subtítulos desde arriba (%)</label><input id="kwp-top" type="number" min="0" max="95" value="65">
+  <label for="kwp-bottom">Final de la zona desde arriba (%)</label><input id="kwp-bottom" type="number" min="5" max="100" value="100">
+  <label for="kwp-language">Idioma del OCR</label><select id="kwp-language"><option value="spa">Español</option><option value="eng">Inglés</option></select>
+  <label for="kwp-provider">Proveedor de IA</label><select id="kwp-provider"><option value="gemini">Gemini</option><option value="openai">OpenAI</option></select>
+  <label for="kwp-model">Modelo con visión habilitado en tu cuenta</label><input id="kwp-model" type="text" autocomplete="off">
+  <label for="kwp-key">API key (sólo durante esta sesión)</label><input id="kwp-key" type="password" autocomplete="off" spellcheck="false">
+  <label for="kwp-interval">Intervalo entre consultas IA (milisegundos)</label><input id="kwp-interval" type="number" min="1000" max="30000" value="2000">
+  <label for="kwp-limit">Máximo de consultas IA por sesión</label><input id="kwp-limit" type="number" min="1" max="10000" value="120">
+  <label><input id="kwp-consent" type="checkbox">Permitir enviar el recorte de subtítulos al proveedor de IA elegido. Las consultas pueden consumir cuota o generar cargos.</label>
+  <button id="kwp-forget" type="button">Borrar API key</button>
+  <p>El OCR funciona localmente. Ajustá la zona para evitar carteles y controles. El video protegido puede impedir obtener una imagen legible.</p>
+  </fieldset>
   <label for="modoNarrador">Modo de lectura:</label>
   <select id="modoNarrador" disabled>
     <option value="off">Desactivado</option>
@@ -50,31 +65,61 @@
   <p id="estadoPlayer" role="status" aria-live="polite">Estado: desactivado.</p>
   <div id="sub-accesible" aria-live="polite" aria-atomic="true" role="status"></div>
 </section>
+<script src="../Extension/vendor/tesseract/tesseract.min.js"></script>
 <script>
 (() => {
   /* KATHWARE_SHARED_VOICE */
+  /* KATHWARE_SHARED_RECOGNITION */
+  /* KATHWARE_OFFLINE_OCR */
   function init() {
     if (window.__KATHWARE_LOCAL_PLAYER__) return;
     const root = document.getElementById('kathware-local-player');
     if (!root) return;
     const el = id => root.querySelector('#' + id);
     const video = el('videoPlayer'), mode = el('modoNarrador'), voiceSelect = el('kwp-voice'), rate = el('kwp-rate');
-    const status = text => { el('estadoPlayer').textContent = text; };
+    const status = text => { if (el('estadoPlayer').textContent !== text) el('estadoPlayer').textContent = text; };
     const app = {
-      version: '3.0.0',
-      state: { extensionActiva:true, modoNarradorGlobal:mode.value, currentVideo:video, liveRegion:el('sub-accesible') },
+      version: '3.1.0-beta',
+      state: { extensionActiva:true, modoNarradorGlobal:mode.value, currentVideo:video, effectiveFuente:"track", liveRegion:el('sub-accesible') },
       CFG: { ttsStartTimeoutMs:10000, ttsWatchdogMs:15000, ttsRetryDelayMs:500, ttsMaxRetries:1, ttsRate:Number(rate.value) },
       toast: { notify:status }
     };
     installVoice(app);
     window.__KATHWARE_LOCAL_PLAYER__ = app;
+    let ocrWorker = null, ocrLanguage = '';
+    app.recognition = window.KathWareRecognition.create(app, {
+      capture: async (video, config) => window.KathWareRecognition.crop(video, config),
+      recognize: async (source, image, config, signal) => {
+        if (source === 'ai') return window.KathWareRecognition.readAI(image, config, el('kwp-key').value, signal);
+        if (!ocrWorker || ocrLanguage !== config.language) {
+          await ocrWorker?.terminate(); ocrLanguage = config.language;
+          ocrWorker = await window.KathWareRecognition.createOCR(window.Tesseract, {
+            assets: window.KathWareOCRAssets, base: new URL('../Extension/vendor/tesseract', location.href).href, language: ocrLanguage });
+        }
+        return ocrWorker.recognize(image);
+      }, status
+    });
+    const recognitionConfig = () => {
+      app.recognitionSettings = window.KathWareRecognition.settings({ provider: el('kwp-provider').value,
+        model: el('kwp-model').value, language: el('kwp-language').value, top: el('kwp-top').value || 65,
+        bottom: el('kwp-bottom').value || 100, interval: el('kwp-interval').value || 2000,
+        maxRequests: el('kwp-limit').value || 120, consent: el('kwp-consent').checked });
+      app.recognition.reset();
+    };
+    for (const id of ['kwp-provider','kwp-model','kwp-language','kwp-top','kwp-bottom','kwp-interval','kwp-limit','kwp-consent','kwp-key']) el(id).onchange = recognitionConfig;
+    el('kwp-forget').onclick = () => { el('kwp-key').value = ''; app.recognition.reset(); status('API key eliminada.'); };
+    el('kwp-source').onchange = () => {
+      stop(); app.state.effectiveFuente = el('kwp-source').value || 'track'; recognitionConfig();
+      if (app.state.effectiveFuente === 'track') app.recognition.stop(); else app.recognition.start();
+      enable(); readActive();
+    };
     let mediaUrl = '', subsUrl = '', mediaReady = false, subsReady = false, track = null, loadId = 0;
     const playbackIds = ['btnPlay','btnPause','btnBack','btnForward','btnVolDown','btnVolUp','btnMute','btnFullscreen','progressBar'];
     const enable = () => {
       for (const id of playbackIds) el(id).disabled = !mediaReady;
-      mode.disabled = !(mediaReady && subsReady);
+      mode.disabled = !(mediaReady && (subsReady || app.state.effectiveFuente !== "track"));
     };
-    const stop = () => app.voice.detenerLectura();
+    const stop = () => { app.voice.detenerLectura(); app.recognition?.reset(); };
     const format = t => {
       t = Number.isFinite(t) ? Math.max(0,t) : 0;
       const h = Math.floor(t/3600), m = Math.floor(t/60)%60, s = Math.floor(t%60);
@@ -87,7 +132,7 @@
       el('progressBar').value = Number.isFinite(video.duration) && video.duration > 0 ? video.currentTime/video.duration*100 : 0;
     };
     const readActive = () => {
-      if (!subsReady || video.paused || video.ended) return;
+      if (app.state.effectiveFuente !== "track" || !subsReady || video.paused || video.ended) return;
       const texts = Array.from(track?.track?.activeCues || []).map(cue => {
         if (cue.getCueAsHTML) return cue.getCueAsHTML().textContent || '';
         return String(cue.text || '').replace(/<[^>]*>/g,' ');
@@ -177,7 +222,7 @@
     el('progressBar').oninput = () => { if (Number.isFinite(video.duration)) { stop(); video.currentTime = Number(el('progressBar').value)/100*video.duration; } };
     if (typeof speechSynthesis !== 'undefined') speechSynthesis.addEventListener?.('voiceschanged',refreshVoices);
     refreshVoices(); app.voice.prepareLiveRegion(); enable();
-    window.addEventListener('pagehide',() => { stop(); if (mediaUrl) URL.revokeObjectURL(mediaUrl); if (subsUrl) URL.revokeObjectURL(subsUrl); });
+    window.addEventListener('pagehide',() => { stop(); app.recognition.stop(); ocrWorker?.terminate(); el('kwp-key').value = '';  if (mediaUrl) URL.revokeObjectURL(mediaUrl); if (subsUrl) URL.revokeObjectURL(subsUrl); });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded',init,{ once:true }); else init();
 })();

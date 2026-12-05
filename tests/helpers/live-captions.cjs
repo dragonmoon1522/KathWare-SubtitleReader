@@ -2,7 +2,7 @@
 const vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
-const source = fs.readFileSync(path.join(__dirname, '../../Extension/content/adapters/kwsr.consoleRenderers.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../../Extension/content/readers/kwsr.incremental.js'), 'utf8');
 
 function fixture(platform = 'flow') {
   let now = 0, id = 0;
@@ -17,6 +17,8 @@ function fixture(platform = 'flow') {
   const KWSR = {
     state: { extensionActiva: true, effectiveFuente: 'visual' }, CFG: { debug: true },
     visual: {}, platforms: { getPlatform: () => platform },
+    renderers: { detectIncremental: () => platform === 'flow' ? 'rolling' : 'segmented',
+      get: kind => ({ label:kind, selectors:['.fixture'] }), query: () => elements.filter(el => el.textContent) },
     voice: { shouldReadNow: () => true, leerTextoAccesible: text => spoken.push({ text, at: now }) },
     log: (...args) => logs.push(args)
   };

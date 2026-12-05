@@ -43,7 +43,7 @@
   // Objeto central KWSR (namespace)
   // --------------------------------------------------
   const KWSR = {
-    version: manifest.version_name || manifest.version || "3.0.0-beta",
+    version: manifest.version_name || manifest.version || "3.1.0-beta",
     api,
 
     // ------------------------------------------------
@@ -113,7 +113,7 @@
       // Settings usuario
       extensionActiva: false,
       modoNarradorGlobal: "lector", // lector | sintetizador | off
-      fuenteSubGlobal: "auto",      // auto | track | visual
+      fuenteSubGlobal: "auto",      // auto | track | visual | ocr | ai
       trackIndexGlobal: 0,
 
       // Fuente efectiva real (decidida por pipeline)

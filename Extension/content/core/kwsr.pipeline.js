@@ -129,6 +129,7 @@
   // --------------------------------------------------
   function stopAll() {
     stopTimers();
+    KWSR.recognition?.stop?.();
 
     KWSR.keepAlive?.clearFocus?.();
     KWSR.flowTiming?.cancel?.();
@@ -152,6 +153,8 @@
   // ASEGURAR TIMERS SEGÚN FUENTE ACTIVA
   // --------------------------------------------------
   function ensureSourceTimers() {
+    if (S.extensionActiva && ["ocr", "ai"].includes(S.effectiveFuente)) KWSR.recognition?.start?.();
+    else KWSR.recognition?.stop?.();
     const wantTrack =
       S.extensionActiva && S.effectiveFuente === "track";
 
@@ -226,6 +229,7 @@
   // --------------------------------------------------
   function restartPipeline() {
     try { KWSR.voice?.detenerLectura?.(); } catch {}
+    KWSR.recognition?.stop?.();
 
     try {
       if (S.currentTrack) S.currentTrack.oncuechange = null;
@@ -295,7 +299,7 @@
     if (requested === "auto") {
       return hasTracks ? "track" : "visual";
     }
-    return requested;
+    return ["track", "visual", "ocr", "ai"].includes(requested) ? requested : "visual";
   }
 
   // --------------------------------------------------
@@ -335,9 +339,12 @@
     const nextFuente = pickEffectiveSource(S.currentVideo);
 
     if (nextFuente !== S.effectiveFuente) {
+      if (S.currentTrack) { S.currentTrack.oncuechange = null; S.currentTrack = null; }
+      KWSR.visual?.resetVisualDedupe?.();
+      KWSR.voice?.detenerLectura?.();
       S.effectiveFuente = nextFuente;
 
-      if (nextFuente === "track") {
+      if (nextFuente !== "visual") {
         try { KWSR.visual?.stopVisualObserver?.(); } catch {}
       } else {
         try {
@@ -367,7 +374,7 @@
           ensureSourceTimers();
           KWSR.visual?.startVisual?.();
         }
-      } else {
+      } else if (S.effectiveFuente === "visual") {
         KWSR.visual?.startVisual?.();
       }
 

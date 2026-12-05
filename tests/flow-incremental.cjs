@@ -71,7 +71,7 @@ test('Flow debug records contain copyable JSON text', () => {
   for (const args of f.logs) {
     assert.equal(args.length, 1);
     const data = JSON.parse(args[0].slice(args[0].indexOf('{')));
-    assert.equal(data.renderer, 'THEOplayer / Flow-like');
+    assert.equal(data.renderer, 'Líneas incrementales desplazables');
     assert.equal(data.revision, 5);
   }
   assert.equal(f.KWSR.consoleRenderers.flowReaderRevision, 5);

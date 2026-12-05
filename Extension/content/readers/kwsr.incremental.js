@@ -1,21 +1,15 @@
 // -----------------------------------------------------------------------------
 // KathWare SubtitleReader - kwsr.consoleRenderers.js
 // -----------------------------------------------------------------------------
-// Capa de compatibilidad para 3.0.0-beta.
+// Lectores incrementales reutilizables para 3.1.0-beta.
 //
-// Porta a la extensión comportamientos ya validados en la consola sin hacer
-// todavía el refactor estructural, reservado para una versión posterior.
-//
-// Incluye:
-// - YouTube: lectura visual incremental por frases.
-// - Flow / THEOplayer: lectura visual incremental por frases.
-// - Selectores visuales ya probados para Video.js / Percipio y PlayKit / Kaltura.
-//
-// La arquitectura de motores por tipo de renderizado queda para otra entrega.
+// Selecciona el comportamiento por estructura DOM mediante kwsr.renderers.js.
+// Los algoritmos de segmentos y líneas desplazables comparten el ciclo de vida
+// y entregan frases al mismo motor de voz. No consultan hostname ni plataforma.
 // -----------------------------------------------------------------------------
 
 // PARA UBICARTE
-// Lee el texto que va creciendo en YouTube y Flow, evitando repetir lo anterior.
+// Lee el texto que va creciendo en Segmented y Rolling, evitando repetir lo anterior.
 // delta = parte nueva; buffer = texto guardado hasta enviarlo a lectura.
 // Ejemplo: "Hola" pasa a "Hola María"; la parte nueva es "María".
 //
@@ -28,30 +22,12 @@
   const CFG = KWSR.CFG || {};
   const normalize = KWSR.utils?.normalize || ((x) => String(x ?? "").replace(/\s+/g, " ").trim());
 
-  const LIVE_PLATFORMS = new Set(["youtube", "flow"]);
-
   const RENDERERS = {
-    youtube: {
-      name: "YouTube captions",
-      selectors: [
-        ".ytp-caption-window-container .ytp-caption-segment",
-        ".captions-text .caption-visual-line .ytp-caption-segment",
-        ".captions-text .caption-visual-line"
-      ]
-    },
-    flow: {
-      name: "THEOplayer / Flow-like",
-      selectors: [
-        ".theoplayer-texttracks .theoplayer-texttrack-cue",
-        ".theoplayer-texttracks .theoplayer-texttrack-line",
-        ".theoplayer-texttracks [class*='texttrack'] [class*='cue']",
-        ".theoplayer-texttracks [class*='ttml'] [class*='cue']",
-        ".theoplayer-texttracks span"
-      ]
-    }
+    segmented: { name: 'Segmentos incrementales' },
+    rolling: { name: 'Líneas incrementales desplazables' }
   };
-
-  // YouTube conserva la frase pendiente para actualizar palabras y puntuación
+  let activeKind = '';
+  // Segmented conserva la frase pendiente para actualizar palabras y puntuación
   // antes de leerla; los índices separan el texto visible del que ya se entregó.
   const state = {
     observer: null,
@@ -62,63 +38,63 @@
     limitTimer: null, limitDue: null, since: 0,
     gapTimer: null, emptySince: null
   };
-  const YOUTUBE_READER_REVISION = 1;
-  const YOUTUBE_PAUSE_MS = 850;
-  const YOUTUBE_LIMIT_MS = 850;
-  const YOUTUBE_GAP_MS = 250;
+  const SEGMENTED_READER_REVISION = 1;
+  const SEGMENTED_PAUSE_MS = 850;
+  const SEGMENTED_LIMIT_MS = 850;
+  const SEGMENTED_GAP_MS = 250;
 
-  // Flow puede completar una palabra mientras desplaza la línea anterior.
+  // Rolling puede completar una palabra mientras desplaza la línea anterior.
   // words conserva también lo pendiente que ya salió de pantalla; rawStart
   // ubica la línea visible y sentCount separa las palabras ya entregadas.
-  const flow = {
+  const rolling = {
     raw: "", markers: "", words: [], rawStart: 0, sentCount: 0, speakerEnds: [],
     settleTimer: null, limitTimer: null, limitDue: null, since: 0, changedAt: 0,
     boundaryTimer: null, boundaryDue: null,
     gapTimer: null, emptySince: null, gapMemory: null
   };
-  const FLOW_READER_REVISION = 5;
-  const FLOW_SETTLE_MS = 1200;
-  const FLOW_LIMIT_MS = 2500;
-  const FLOW_BOUNDARY_QUIET_MS = 80;
-  const FLOW_BOUNDARY_MAX_MS = 250;
-  const FLOW_GAP_MS = 250;
-  const FLOW_ROLL_RECOVERY_MS = 2000;
+  const ROLLING_READER_REVISION = 5;
+  const ROLLING_SETTLE_MS = 1200;
+  const ROLLING_LIMIT_MS = 2500;
+  const ROLLING_BOUNDARY_QUIET_MS = 80;
+  const ROLLING_BOUNDARY_MAX_MS = 250;
+  const ROLLING_GAP_MS = 250;
+  const ROLLING_ROLL_RECOVERY_MS = 2000;
 
-  function logFlow(event, data) {
+  function logRolling(event, data) {
     if (CFG.debug) {
-      KWSR.log?.(`CONSOLE RENDERER ${event} ${JSON.stringify({ renderer: RENDERERS.flow.name, revision: FLOW_READER_REVISION, flowTimingRevision: KWSR.flowTiming?.revision || null, ...data })}`);
+      KWSR.log?.(`CONSOLE RENDERER ${event} ${JSON.stringify({ renderer: RENDERERS.rolling.name, revision: ROLLING_READER_REVISION, flowTimingRevision: KWSR.flowTiming?.revision || null, ...data })}`);
     }
   }
 
-  function clearFlowTimers(preserveLimit = false) {
-    clearTimeout(flow.settleTimer);
-    clearTimeout(flow.limitTimer);
-    clearTimeout(flow.boundaryTimer);
-    flow.settleTimer = flow.limitTimer = flow.boundaryTimer = null;
-    if (!preserveLimit) flow.limitDue = flow.boundaryDue = null;
+  function clearRollingTimers(preserveLimit = false) {
+    clearTimeout(rolling.settleTimer);
+    clearTimeout(rolling.limitTimer);
+    clearTimeout(rolling.boundaryTimer);
+    rolling.settleTimer = rolling.limitTimer = rolling.boundaryTimer = null;
+    if (!preserveLimit) rolling.limitDue = rolling.boundaryDue = null;
   }
 
-  function resetFlow(reason = "manual") {
-    if (flow.raw) {
+  function resetRolling(reason = "manual") {
+    if (rolling.raw) {
       const v = S.currentVideo;
-      logFlow("reset", {
-        reason, raw: flow.raw, pending: flow.words.slice(flow.sentCount).join(" "),
+      logRolling("reset", {
+        reason, raw: rolling.raw, pending: rolling.words.slice(rolling.sentCount).join(" "),
         videoTime: Number.isFinite(v?.currentTime) ? v.currentTime : null,
         lastDeliveredText: S.lastEmitText || "",
         lastDeliveredAgoMs: S.lastEmitAt ? Math.max(0, Date.now() - S.lastEmitAt) : null
       });
     }
-    clearFlowTimers();
-    clearTimeout(flow.gapTimer);
-    flow.gapTimer = flow.emptySince = null;
-    flow.gapMemory = null;
-    flow.raw = flow.markers = "";
-    flow.words = [];
-    flow.speakerEnds = [];
-    flow.rawStart = flow.sentCount = 0;
+    clearRollingTimers();
+    clearTimeout(rolling.gapTimer);
+    rolling.gapTimer = rolling.emptySince = null;
+    rolling.gapMemory = null;
+    rolling.raw = rolling.markers = "";
+    rolling.words = [];
+    rolling.speakerEnds = [];
+    rolling.rawStart = rolling.sentCount = 0;
   }
 
-  function cleanFlowText(text) {
+  function cleanRollingText(text) {
     // > y >> son marcas de cambio de hablante que también llegan por partes.
     return normalize(normalize(text).replace(/(^|\s)>+(?=\s|$)/g, " "));
   }
@@ -145,26 +121,26 @@
     return -1;
   }
 
-  function trimFlowHistory() {
+  function trimRollingHistory() {
     // Lo ya leído y fuera de pantalla no hace falta para la próxima comparación.
-    const count = Math.min(flow.rawStart, flow.sentCount);
+    const count = Math.min(rolling.rawStart, rolling.sentCount);
     if (!count) return;
-    flow.words = flow.words.slice(count);
-    flow.rawStart -= count;
-    flow.sentCount -= count;
-    flow.speakerEnds = flow.speakerEnds.filter(end => end > count).map(end => end - count);
+    rolling.words = rolling.words.slice(count);
+    rolling.rawStart -= count;
+    rolling.sentCount -= count;
+    rolling.speakerEnds = rolling.speakerEnds.filter(end => end > count).map(end => end - count);
   }
 
-  function flowVideoKey() {
+  function rollingVideoKey() {
     return String(S.currentVideo?.currentSrc || S.currentVideo?.src || "");
   }
 
-  function recoverFlowRoll(current) {
-    const memory = flow.gapMemory;
-    flow.gapMemory = null;
+  function recoverRollingRoll(current) {
+    const memory = rolling.gapMemory;
+    rolling.gapMemory = null;
     if (!memory) return;
     const age = Date.now() - memory.at;
-    if (age < 0 || age > FLOW_ROLL_RECOVERY_MS || memory.video !== (S.currentVideo || null) || memory.videoKey !== flowVideoKey()) return;
+    if (age < 0 || age > ROLLING_ROLL_RECOVERY_MS || memory.video !== (S.currentVideo || null) || memory.videoKey !== rollingVideoKey()) return;
     const position = S.currentVideo?.currentTime;
     if (Number.isFinite(position) && Number.isFinite(memory.videoTime)) {
       const expected = age / 1000 * memory.rate;
@@ -176,19 +152,19 @@
     // memoria para una frase completa idéntica ni para coincidencias cortas:
     // podrían ser repeticiones reales del diálogo después de un vacío.
     if (start <= 0 || prev.length - start < 3) return;
-    flow.raw = memory.raw;
-    flow.markers = memory.markers;
-    flow.speakerEnds = memory.speakerEnds;
-    flow.words = memory.words;
-    flow.rawStart = memory.rawStart;
-    flow.sentCount = memory.sentCount;
-    logFlow("gap", { phase: "continued", gapMs: Date.now() - memory.emptySince, overlapWords: prev.length - start });
+    rolling.raw = memory.raw;
+    rolling.markers = memory.markers;
+    rolling.speakerEnds = memory.speakerEnds;
+    rolling.words = memory.words;
+    rolling.rawStart = memory.rawStart;
+    rolling.sentCount = memory.sentCount;
+    logRolling("gap", { phase: "continued", gapMs: Date.now() - memory.emptySince, overlapWords: prev.length - start });
   }
 
   // Los marcadores de hablante no se leen, pero sí terminan la frase anterior.
   // Guardar sus posiciones permite conservarlas al desplazarse las líneas.
-  function updateFlowSpeakers(source, start) {
-    const ends = flow.speakerEnds.filter(end => end <= start);
+  function updateRollingSpeakers(source, start) {
+    const ends = rolling.speakerEnds.filter(end => end <= start);
     let count = 0;
     for (const token of wordsOf(source)) {
       if (/^>+$/.test(token)) {
@@ -197,168 +173,168 @@
         count++;
       }
     }
-    flow.speakerEnds = [...new Set(ends)];
-    flow.markers = source;
+    rolling.speakerEnds = [...new Set(ends)];
+    rolling.markers = source;
   }
 
-  function flowBoundary() {
+  function rollingBoundary() {
     let boundary = null, clause = null;
     let length = 0;
-    for (let i = flow.sentCount; i < flow.words.length; i++) {
-      const word = flow.words[i];
+    for (let i = rolling.sentCount; i < rolling.words.length; i++) {
+      const word = rolling.words[i];
       length += word.length + 1;
       if (/[.!?…]["”’')\]]*$/.test(word)) {
         boundary = { end: i + 1, reason: "sentence" };
-      } else if (flow.speakerEnds.includes(i + 1)) {
+      } else if (rolling.speakerEnds.includes(i + 1)) {
         boundary = { end: i + 1, reason: "speaker" };
-      } else if (/[,;:]["”’')\]]*$/.test(word) && length >= 45 && i - flow.sentCount >= 3) {
+      } else if (/[,;:]["”’')\]]*$/.test(word) && length >= 45 && i - rolling.sentCount >= 3) {
         clause = { end: i + 1, reason: "clause" };
       }
     }
     return boundary || clause;
   }
 
-  function flushFlow(reason, end = flow.words.length) {
-    if (!S.extensionActiva || S.effectiveFuente !== "visual" || platform() !== "flow" || !KWSR.voice?.shouldReadNow?.()) {
-      resetFlow("inactive");
+  function flushRolling(reason, end = rolling.words.length) {
+    if (!S.extensionActiva || S.effectiveFuente !== "visual" || rendererKind() !== "rolling" || !KWSR.voice?.shouldReadNow?.()) {
+      resetRolling("inactive");
       return false;
     }
-    if (end <= flow.sentCount) return false;
-    clearFlowTimers();
-    const text = flow.words.slice(flow.sentCount, end).join(" ");
-    flow.sentCount = end;
-    trimFlowHistory();
-    logFlow("flush", { reason, text, pendingMs: Date.now() - flow.since });
+    if (end <= rolling.sentCount) return false;
+    clearRollingTimers();
+    const text = rolling.words.slice(rolling.sentCount, end).join(" ");
+    rolling.sentCount = end;
+    trimRollingHistory();
+    logRolling("flush", { reason, text, pendingMs: Date.now() - rolling.since });
     try { KWSR.flowTiming?.noteOutput?.("adapter", text); } catch {}
     KWSR.voice?.leerTextoAccesible?.(text);
     return true;
   }
 
-  function queueFlowDelivery() {
-    clearTimeout(flow.settleTimer);
-    clearTimeout(flow.boundaryTimer);
-    flow.settleTimer = flow.boundaryTimer = null;
-    if (flow.sentCount >= flow.words.length) {
-      clearFlowTimers();
+  function queueRollingDelivery() {
+    clearTimeout(rolling.settleTimer);
+    clearTimeout(rolling.boundaryTimer);
+    rolling.settleTimer = rolling.boundaryTimer = null;
+    if (rolling.sentCount >= rolling.words.length) {
+      clearRollingTimers();
       return;
     }
     const now = Date.now();
-    if (flow.limitDue === null) {
-      flow.since = now;
-      flow.limitDue = now + FLOW_LIMIT_MS;
+    if (rolling.limitDue === null) {
+      rolling.since = now;
+      rolling.limitDue = now + ROLLING_LIMIT_MS;
     }
-    const boundary = flowBoundary();
+    const boundary = rollingBoundary();
     if (boundary) {
       // Juntar cambios próximos ("MAMÁ! PAPÁ!") sin retener una frase terminada
       // mientras siguen llegando palabras de la próxima.
-      if (flow.boundaryDue === null) flow.boundaryDue = now + FLOW_BOUNDARY_MAX_MS;
-      const due = Math.min(flow.changedAt + FLOW_BOUNDARY_QUIET_MS, flow.boundaryDue);
-      flow.boundaryTimer = setTimeout(() => {
-        flow.boundaryTimer = null;
-        const ready = flowBoundary();
-        if (ready && flushFlow(ready.reason, ready.end)) queueFlowDelivery();
+      if (rolling.boundaryDue === null) rolling.boundaryDue = now + ROLLING_BOUNDARY_MAX_MS;
+      const due = Math.min(rolling.changedAt + ROLLING_BOUNDARY_QUIET_MS, rolling.boundaryDue);
+      rolling.boundaryTimer = setTimeout(() => {
+        rolling.boundaryTimer = null;
+        const ready = rollingBoundary();
+        if (ready && flushRolling(ready.reason, ready.end)) queueRollingDelivery();
       }, Math.max(0, due - now));
     } else {
-      flow.boundaryDue = null;
+      rolling.boundaryDue = null;
     }
-    flow.settleTimer = setTimeout(() => {
-      flow.settleTimer = null;
+    rolling.settleTimer = setTimeout(() => {
+      rolling.settleTimer = null;
       // Una letra final puede seguir creciendo aunque el origen se detenga.
       // El espacio, la puntuación o el fin de cue confirman su terminación.
-      if (/^\p{L}$/u.test(fp(flow.words.at(-1)))) return;
-      flushFlow("stable");
-    }, Math.max(0, flow.changedAt + FLOW_SETTLE_MS - now));
-    if (flow.limitTimer === null) {
-      flow.limitTimer = setTimeout(() => {
-        flow.limitTimer = null;
-        const ready = flowBoundary();
+      if (/^\p{L}$/u.test(fp(rolling.words.at(-1)))) return;
+      flushRolling("stable");
+    }, Math.max(0, rolling.changedAt + ROLLING_SETTLE_MS - now));
+    if (rolling.limitTimer === null) {
+      rolling.limitTimer = setTimeout(() => {
+        rolling.limitTimer = null;
+        const ready = rollingBoundary();
         // Si no hay puntuación, acotar la espera conservando la palabra final.
-        if (flushFlow(ready?.reason || "continuous", ready?.end ?? flow.words.length - 1)) {
-          queueFlowDelivery();
+        if (flushRolling(ready?.reason || "continuous", ready?.end ?? rolling.words.length - 1)) {
+          queueRollingDelivery();
         } else {
-          flow.limitDue = null;
+          rolling.limitDue = null;
         }
-      }, Math.max(0, flow.limitDue - now));
+      }, Math.max(0, rolling.limitDue - now));
     }
   }
 
-  function pollFlow(picked) {
+  function pollRolling(picked) {
     const source = normalize(picked.text);
-    const current = cleanFlowText(source);
+    const current = cleanRollingText(source);
     if (!current) {
       // El reproductor puede retirar los nodos antes de colocar sus reemplazos.
       // Confirmamos que el vacío persiste antes de olvidar lo ya leído.
-      if (flow.raw && flow.emptySince === null) {
-        clearFlowTimers(true);
-        flow.emptySince = Date.now();
-        logFlow("gap", { phase: "start", raw: flow.raw });
-        flow.gapTimer = setTimeout(() => {
-          flow.gapTimer = null;
-          if (!S.extensionActiva || S.effectiveFuente !== "visual" || platform() !== "flow" || !KWSR.voice?.shouldReadNow?.()) {
-            resetFlow("inactive");
+      if (rolling.raw && rolling.emptySince === null) {
+        clearRollingTimers(true);
+        rolling.emptySince = Date.now();
+        logRolling("gap", { phase: "start", raw: rolling.raw });
+        rolling.gapTimer = setTimeout(() => {
+          rolling.gapTimer = null;
+          if (!S.extensionActiva || S.effectiveFuente !== "visual" || rendererKind() !== "rolling" || !KWSR.voice?.shouldReadNow?.()) {
+            resetRolling("inactive");
             return;
           }
           // Releer el DOM evita confirmar un vacío si el texto volvió antes
           // que el observador o el sondeo pudieran avisarnos.
-          const next = getRendererText("flow");
-          if (cleanFlowText(next.text)) {
-            pollFlow(next);
+          const next = getRendererText("rolling");
+          if (cleanRollingText(next.text)) {
+            pollRolling(next);
             return;
           }
-          logFlow("gap", { phase: "confirmed", gapMs: Date.now() - flow.emptySince });
-          flushFlow("cue-end");
-          const memory = flow.raw ? {
-            raw: flow.raw, markers: flow.markers, speakerEnds: [...flow.speakerEnds],
-            words: [...flow.words], rawStart: flow.rawStart, sentCount: flow.sentCount,
-            at: Date.now(), emptySince: flow.emptySince, video: S.currentVideo || null, videoKey: flowVideoKey(),
+          logRolling("gap", { phase: "confirmed", gapMs: Date.now() - rolling.emptySince });
+          flushRolling("cue-end");
+          const memory = rolling.raw ? {
+            raw: rolling.raw, markers: rolling.markers, speakerEnds: [...rolling.speakerEnds],
+            words: [...rolling.words], rawStart: rolling.rawStart, sentCount: rolling.sentCount,
+            at: Date.now(), emptySince: rolling.emptySince, video: S.currentVideo || null, videoKey: rollingVideoKey(),
             videoTime: S.currentVideo?.currentTime, rate: Number(S.currentVideo?.playbackRate || 1)
           } : null;
-          resetFlow("empty-gap");
-          flow.gapMemory = memory;
-        }, FLOW_GAP_MS);
+          resetRolling("empty-gap");
+          rolling.gapMemory = memory;
+        }, ROLLING_GAP_MS);
       }
       return false;
     }
-    const hadGap = flow.emptySince !== null;
+    const hadGap = rolling.emptySince !== null;
     if (hadGap) {
-      clearTimeout(flow.gapTimer);
-      flow.gapTimer = null;
-      logFlow("gap", { phase: "restored", gapMs: Date.now() - flow.emptySince });
-      flow.emptySince = null;
+      clearTimeout(rolling.gapTimer);
+      rolling.gapTimer = null;
+      logRolling("gap", { phase: "restored", gapMs: Date.now() - rolling.emptySince });
+      rolling.emptySince = null;
     }
-    if (!flow.raw && flow.gapMemory) recoverFlowRoll(current);
-    if (current === flow.raw) {
-      const markersChanged = source !== flow.markers;
-      if (markersChanged) updateFlowSpeakers(source, flow.rawStart);
-      if (hadGap || markersChanged) queueFlowDelivery();
+    if (!rolling.raw && rolling.gapMemory) recoverRollingRoll(current);
+    if (current === rolling.raw) {
+      const markersChanged = source !== rolling.markers;
+      if (markersChanged) updateRollingSpeakers(source, rolling.rawStart);
+      if (hadGap || markersChanged) queueRollingDelivery();
       return true;
     }
-    const oldWords = wordsOf(flow.raw);
+    const oldWords = wordsOf(rolling.raw);
     const newWords = wordsOf(current);
     const overlap = oldWords.length ? captionOverlap(oldWords, newWords) : -1;
     if (oldWords.length && overlap < 0) {
-      flushFlow("cue-change");
-      resetFlow("cue-change");
+      flushRolling("cue-change");
+      resetRolling("cue-change");
     }
-    const start = overlap < 0 ? 0 : flow.rawStart + overlap;
-    updateFlowSpeakers(source, start);
-    const updated = [...flow.words.slice(0, start), ...newWords];
+    const start = overlap < 0 ? 0 : rolling.rawStart + overlap;
+    updateRollingSpeakers(source, start);
+    const updated = [...rolling.words.slice(0, start), ...newWords];
     // Si el origen completa una palabra después de haberla leído, repetimos
     // solo desde esa corrección; el prefijo sin cambios no vuelve a salir.
-    for (let i = start; i < Math.min(flow.sentCount, updated.length); i++) {
-      if (fp(flow.words[i]) !== fp(updated[i])) {
-        flow.sentCount = i;
+    for (let i = start; i < Math.min(rolling.sentCount, updated.length); i++) {
+      if (fp(rolling.words[i]) !== fp(updated[i])) {
+        rolling.sentCount = i;
         break;
       }
     }
-    flow.words = updated;
-    flow.rawStart = start;
-    flow.sentCount = Math.min(flow.sentCount, updated.length);
-    flow.raw = current;
-    flow.changedAt = Date.now();
-    trimFlowHistory();
-    logFlow("live", { selector: picked.selector, raw: normalize(picked.text), pending: flow.words.slice(flow.sentCount).join(" ") });
-    queueFlowDelivery();
+    rolling.words = updated;
+    rolling.rawStart = start;
+    rolling.sentCount = Math.min(rolling.sentCount, updated.length);
+    rolling.raw = current;
+    rolling.changedAt = Date.now();
+    trimRollingHistory();
+    logRolling("live", { selector: picked.selector, raw: normalize(picked.text), pending: rolling.words.slice(rolling.sentCount).join(" ") });
+    queueRollingDelivery();
     return true;
   }
 
@@ -368,8 +344,8 @@
   const originalReselect = KWSR.visual.visualReselectTick?.bind(KWSR.visual);
   const originalReset = KWSR.visual.resetVisualDedupe?.bind(KWSR.visual);
 
-  function platform() {
-    return KWSR.platforms?.getPlatform?.() || "generic";
+  function rendererKind() {
+    return KWSR.renderers?.detectIncremental?.() || '';
   }
 
   function wordsOf(text) {
@@ -416,27 +392,27 @@
     return /subtítulos desactivados|subtitulos desactivados|opciones de audio|estilo de subtítulos|english \[cc\]|español \(latinoamérica\)/i.test(t);
   }
 
-  function getRendererText(p) {
-    const renderer = RENDERERS[p];
+  function getRendererText(p = rendererKind()) {
+    const renderer = KWSR.renderers?.get?.(p);
     if (!renderer) return { text: "", renderer: "" };
 
     for (const selector of renderer.selectors) {
       let nodes = [];
-      try { nodes = Array.from(document.querySelectorAll(selector)); } catch {}
+      try { nodes = KWSR.renderers.query(selector); } catch {}
       if (!nodes.length) continue;
 
       const parts = [];
       const seen = new Set();
 
       for (const el of nodes) {
-        if (!isVisible(el)) continue;
+        if (!isVisible(el) || (KWSR.visual.validFallbackNode && !KWSR.visual.validFallbackNode(el))) continue;
         const text = normalize(el.innerText || el.textContent || "");
         if (!text || looksLikeNoise(el, text)) continue;
 
         const key = fp(text);
-        // En YouTube dos segmentos distintos pueden repetir una palabra de
+        // En Segmented dos segmentos distintos pueden repetir una palabra de
         // forma intencional («arriba, abajo, arriba»), o contener solo una coma.
-        if (p !== "youtube" && (!key || seen.has(key))) continue;
+        if (p !== "segmented" && (!key || seen.has(key))) continue;
         seen.add(key);
         parts.push(text);
       }
@@ -444,7 +420,7 @@
       if (parts.length) {
         return {
           text: normalize(parts.join(" ")),
-          renderer: renderer.name,
+          renderer: renderer.label, kind: p,
           selector
         };
       }
@@ -453,21 +429,21 @@
     return { text: "", renderer: renderer.name };
   }
 
-  function cleanYouTubeText(text) {
+  function cleanSegmentedText(text) {
     return normalize(normalize(text).replace(/\s+([,.;:!?…])/g, "$1").replace(/^[,.;:!?…]+\s*/, ""));
   }
 
-  function logYouTube(event, data) {
+  function logSegmented(event, data) {
     if (CFG.debug) {
-      KWSR.log?.(`CONSOLE RENDERER ${event} ${JSON.stringify({ renderer: RENDERERS.youtube.name, revision: YOUTUBE_READER_REVISION, ...data })}`);
+      KWSR.log?.(`CONSOLE RENDERER ${event} ${JSON.stringify({ renderer: RENDERERS.segmented.name, revision: SEGMENTED_READER_REVISION, ...data })}`);
     }
   }
 
   // Se conserva esta utilidad de diagnóstico. La lectura usa las palabras
   // pendientes completas, para poder corregirlas sin concatenar sus versiones.
   function getDelta(previous, current) {
-    previous = cleanYouTubeText(previous);
-    current = cleanYouTubeText(current);
+    previous = cleanSegmentedText(previous);
+    current = cleanSegmentedText(current);
     if (!previous) return current;
     if (!current || current === previous) return "";
     const prev = wordsOf(previous), curr = wordsOf(current);
@@ -487,8 +463,8 @@
     if (!preserveLimit) state.limitDue = null;
   }
 
-  function resetYouTube(reason = "manual") {
-    if (state.lastRaw) logYouTube("reset", { reason });
+  function resetSegmented(reason = "manual") {
+    if (state.lastRaw) logSegmented("reset", { reason });
     clearFlushTimer();
     clearTimeout(state.gapTimer);
     state.gapTimer = state.emptySince = null;
@@ -497,7 +473,7 @@
     state.rawStart = state.sentCount = 0;
   }
 
-  function trimYouTubeHistory() {
+  function trimSegmentedHistory() {
     const count = Math.min(state.rawStart, state.sentCount);
     if (!count) return;
     state.words = state.words.slice(count);
@@ -514,20 +490,20 @@
     } else {
       clearFlushTimer();
     }
-    if (!S.extensionActiva || S.effectiveFuente !== "visual" || platform() !== "youtube" || !KWSR.voice?.shouldReadNow?.()) {
-      resetYouTube("inactive");
+    if (!S.extensionActiva || S.effectiveFuente !== "visual" || rendererKind() !== "segmented" || !KWSR.voice?.shouldReadNow?.()) {
+      resetSegmented("inactive");
       return;
     }
     if (end <= state.sentCount) return;
-    const text = cleanYouTubeText(state.words.slice(state.sentCount, end).join(" "));
+    const text = cleanSegmentedText(state.words.slice(state.sentCount, end).join(" "));
     state.sentCount = end;
-    trimYouTubeHistory();
+    trimSegmentedHistory();
     if (!text) return;
-    logYouTube("flush", { reason, text, pendingMs: Date.now() - state.since });
+    logSegmented("flush", { reason, text, pendingMs: Date.now() - state.since });
     KWSR.voice?.leerTextoAccesible?.(text);
   }
 
-  function youtubeBoundary() {
+  function segmentedBoundary() {
     let boundary = null;
     for (let i = state.sentCount; i < state.words.length; i++) {
       const word = state.words[i];
@@ -546,44 +522,44 @@
     return boundary;
   }
 
-  function queueYouTubeDelivery() {
+  function queueSegmentedDelivery() {
     clearTimeout(state.flushTimer);
     state.flushTimer = null;
     if (state.sentCount < state.words.length && state.limitDue === null) state.since = Date.now();
-    const boundary = youtubeBoundary();
+    const boundary = segmentedBoundary();
     if (boundary) flush(boundary.reason, boundary.end);
     if (state.sentCount >= state.words.length) return;
-    state.flushTimer = setTimeout(() => flush("pause"), YOUTUBE_PAUSE_MS);
+    state.flushTimer = setTimeout(() => flush("pause"), SEGMENTED_PAUSE_MS);
     // Este límite se inicia con la primera palabra pendiente y no se reinicia
     // al llegar más palabras. La pausa por sí sola podía demorar toda la frase.
     if (state.limitTimer === null) {
       if (state.limitDue === null) {
         state.since = Date.now();
-        state.limitDue = state.since + YOUTUBE_LIMIT_MS;
+        state.limitDue = state.since + SEGMENTED_LIMIT_MS;
       }
       state.limitTimer = setTimeout(() => flush("continuous", state.words.length - 1), Math.max(0, state.limitDue - Date.now()));
     }
   }
 
-  function pollYouTube(picked) {
-    const current = cleanYouTubeText(picked.text);
+  function pollSegmented(picked) {
+    const current = cleanSegmentedText(picked.text);
     if (!current) {
       if (state.lastRaw && state.emptySince === null) {
         clearFlushTimer(true);
         state.emptySince = Date.now();
-        logYouTube("gap", { phase: "start" });
+        logSegmented("gap", { phase: "start" });
         state.gapTimer = setTimeout(() => {
           state.gapTimer = null;
-          if (!S.extensionActiva || S.effectiveFuente !== "visual" || platform() !== "youtube" || !KWSR.voice?.shouldReadNow?.()) {
-            resetYouTube("inactive");
+          if (!S.extensionActiva || S.effectiveFuente !== "visual" || rendererKind() !== "segmented" || !KWSR.voice?.shouldReadNow?.()) {
+            resetSegmented("inactive");
             return;
           }
-          const next = getRendererText("youtube");
-          if (cleanYouTubeText(next.text)) return pollYouTube(next);
-          logYouTube("gap", { phase: "confirmed", gapMs: Date.now() - state.emptySince });
+          const next = getRendererText("segmented");
+          if (cleanSegmentedText(next.text)) return pollSegmented(next);
+          logSegmented("gap", { phase: "confirmed", gapMs: Date.now() - state.emptySince });
           flush("cue-end");
-          resetYouTube("empty-gap");
-        }, YOUTUBE_GAP_MS);
+          resetSegmented("empty-gap");
+        }, SEGMENTED_GAP_MS);
       }
       return false;
     }
@@ -591,18 +567,18 @@
     if (hadGap) {
       clearTimeout(state.gapTimer);
       state.gapTimer = null;
-      logYouTube("gap", { phase: "restored", gapMs: Date.now() - state.emptySince });
+      logSegmented("gap", { phase: "restored", gapMs: Date.now() - state.emptySince });
       state.emptySince = null;
     }
     if (current === state.lastRaw) {
-      if (hadGap) queueYouTubeDelivery();
+      if (hadGap) queueSegmentedDelivery();
       return true;
     }
     const prev = wordsOf(state.lastRaw), curr = wordsOf(current);
     const overlap = prev.length ? captionOverlap(prev, curr) : -1;
     if (prev.length && overlap < 0) {
       flush("cue-change");
-      resetYouTube("cue-change");
+      resetSegmented("cue-change");
     }
     const start = overlap < 0 ? 0 : state.rawStart + overlap;
     const updated = [...state.words.slice(0, start), ...curr];
@@ -616,123 +592,49 @@
     state.rawStart = start;
     state.sentCount = Math.min(state.sentCount, updated.length);
     state.lastRaw = current;
-    trimYouTubeHistory();
-    logYouTube("live", { selector: picked.selector || "", raw: normalize(picked.text), pending: state.words.slice(state.sentCount).join(" ") });
-    queueYouTubeDelivery();
+    trimSegmentedHistory();
+    logSegmented("live", { selector: picked.selector || "", raw: normalize(picked.text), pending: state.words.slice(state.sentCount).join(" ") });
+    queueSegmentedDelivery();
     return true;
   }
 
   function livePoll() {
-    if (!S.extensionActiva || S.effectiveFuente !== "visual" || !KWSR.voice?.shouldReadNow?.()) return false;
-    const p = platform();
-    if (!LIVE_PLATFORMS.has(p)) return false;
-    const picked = getRendererText(p);
-    return p === "flow" ? pollFlow(picked) : pollYouTube(picked);
+    if (!S.extensionActiva || S.effectiveFuente !== 'visual' || !KWSR.voice?.shouldReadNow?.()) return false;
+    const kind = rendererKind();
+    if (kind !== activeKind) { resetLiveState('renderer-change'); originalReset?.(); activeKind = kind; }
+    if (!kind) return false;
+    const picked = getRendererText(kind);
+    S.visualSelectorChoice = { source: kind, renderer: kind, selector: picked.selector || '', fallback: true };
+    S.visualSelectorUsed = picked.selector || kind;
+    return kind === 'rolling' ? pollRolling(picked) : pollSegmented(picked);
   }
-
-  function scheduleLivePoll() {
-    if (state.scheduled) return;
-    state.scheduled = true;
-
-    requestAnimationFrame(() => {
-      state.scheduled = false;
-      livePoll();
-    });
-  }
-
-  function installLiveObserver() {
-    try { state.observer?.disconnect?.(); } catch {}
-    state.observer = null;
-
-    try {
-      state.observer = new MutationObserver(() => scheduleLivePoll());
-      state.observer.observe(document.documentElement, {
-        childList: true,
-        subtree: true,
-        characterData: true
-      });
-      S.visualObserver = state.observer;
-      S.visualObserverActive = true;
-    } catch (e) {
-      S.visualObserverActive = false;
-      if (CFG.debug) KWSR.warn?.("CONSOLE RENDERER observer failed", String(e?.message || e));
-    }
-  }
-
-  // Cancela la espera y borra el texto pendiente al reiniciar este lector.
-  // Así el contenido anterior no se mezcla con una nueva sesión.
-  function resetLiveState(reason = "manual") {
-    resetFlow(reason);
-    resetYouTube(reason);
-  }
-
-  // Extiende la lista 2.x con renderizadores ya probados en consola.
-  // No cambia la arquitectura: solo suma selectores de compatibilidad.
-  const originalPlatformSelectors = KWSR.platforms?.platformSelectors?.bind(KWSR.platforms);
-  if (originalPlatformSelectors) {
-    KWSR.platforms.platformSelectors = (p) => {
-      const base = originalPlatformSelectors(p) || [];
-
-      if (["disney", "netflix", "max", "youtube", "flow", "vix"].includes(p)) {
-        return base;
-      }
-
-      const compat = [
-        ".vjs-text-track-display .vjs-text-track-cue",
-        ".vjs-text-track-display .vjs-text-track-cue *",
-        ".playkit-subtitles .playkit-subtitle",
-        ".playkit-captions .playkit-subtitle",
-        ".playkit-subtitle",
-        ".theoplayer-texttracks .theoplayer-texttrack-cue",
-        ".theoplayer-texttracks .theoplayer-texttrack-line",
-        ".theoplayer-texttracks [class*='texttrack'] [class*='cue']"
-      ];
-
-      return [...new Set([...compat, ...base])];
-    };
-  }
-
+  function resetLiveState(reason = 'manual') { resetRolling(reason); resetSegmented(reason); }
   KWSR.visual.startVisual = () => {
-    const p = platform();
-
-    if (!LIVE_PLATFORMS.has(p)) {
-      resetLiveState("platform-change");
-      return originalStart?.();
-    }
-
-    try { originalStop?.(); } catch {}
-    resetLiveState("start");
-    S.visualSelectorUsed = `console:${RENDERERS[p]?.name || p}`;
-    installLiveObserver();
+    resetLiveState('start'); activeKind = '';
+    originalStart?.();
     livePoll();
-    KWSR.overlay?.updateOverlayStatus?.();
   };
-
   KWSR.visual.stopVisualObserver = () => {
-    try { state.observer?.disconnect?.(); } catch {}
-    state.observer = null;
-    resetLiveState("stop");
+    resetLiveState('stop'); activeKind = '';
     return originalStop?.();
   };
-
   KWSR.visual.pollVisualTick = (...args) => {
-    if (LIVE_PLATFORMS.has(platform())) return livePoll();
+    if (rendererKind()) return livePoll();
+    if (activeKind) { resetLiveState('renderer-change'); originalReset?.(); activeKind = ''; }
     return originalPoll?.(...args);
   };
-
   KWSR.visual.visualReselectTick = (...args) => {
-    if (LIVE_PLATFORMS.has(platform())) return livePoll();
+    if (rendererKind()) return livePoll();
     return originalReselect?.(...args);
   };
-
   KWSR.visual.resetVisualDedupe = (...args) => {
-    resetLiveState("dedupe-reset");
+    resetLiveState('dedupe-reset'); activeKind = '';
     return originalReset?.(...args);
   };
+  KWSR.incremental = KWSR.consoleRenderers = {
 
-  KWSR.consoleRenderers = {
-    flowReaderRevision: FLOW_READER_REVISION,
-    youtubeReaderRevision: YOUTUBE_READER_REVISION,
+    flowReaderRevision: ROLLING_READER_REVISION,
+    youtubeReaderRevision: SEGMENTED_READER_REVISION,
     livePoll,
     flush,
     getRendererText,

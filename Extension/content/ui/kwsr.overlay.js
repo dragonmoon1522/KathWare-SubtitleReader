@@ -374,6 +374,8 @@
     const engine =
       (S.effectiveFuente === "track") ? "🎛️ TRACK" :
       (S.effectiveFuente === "visual") ? "👀 VISUAL" :
+      (S.effectiveFuente === "ocr") ? "🔎 OCR local" :
+      (S.effectiveFuente === "ai") ? "IA" :
       "🤖 AUTO";
 
     if (S.overlayModoSelect) S.overlayModoSelect.value = S.modoNarradorGlobal || "lector";

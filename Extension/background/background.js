@@ -1,3 +1,5 @@
+// El worker de Chromium importa los servicios compartidos; Firefox los carga desde el manifest generado.
+if (typeof importScripts === "function") importScripts("../shared/kwsr.recognition.js", "recognition.js");
 // -----------------------------------------------------------------------------
 // KathWare SubtitleReader - background.js (Manifest V3)
 // -----------------------------------------------------------------------------
@@ -165,7 +167,6 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     }
 
     // 2) Mensajes no reconocidos: respondemos sync sin romper
-    safeRespond({ status: "ok" });
     return false;
 
   } catch (e) {

@@ -96,7 +96,7 @@ test('YouTube debug is copyable JSON and identifies the reader revision', () => 
   for (const args of f.logs) {
     assert.equal(args.length, 1);
     const data = JSON.parse(args[0].slice(args[0].indexOf('{')));
-    assert.equal(data.renderer, 'YouTube captions');
+    assert.equal(data.renderer, 'Segmentos incrementales');
     assert.equal(data.revision, 1);
   }
 });

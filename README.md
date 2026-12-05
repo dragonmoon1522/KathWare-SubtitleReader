@@ -1,17 +1,23 @@
 # KathWare SubtitleReader
 
 **Autora:** Katherine Vargas · [KathWare](https://kathware.com.ar)
-**Documentación actualizada:** 26/11/2026
+**Documentación actualizada:** 05/12/2026
 
 Desarrollé SubtitleReader para escuchar los subtítulos de las plataformas de
 video con un lector de pantalla o con las voces del navegador. También agregué
 controles accesibles para los reproductores que todavía los necesitan.
 
-## Rama de desarrollo: 3.0.0-beta
+## Rama de desarrollo: 3.1.0-beta
 
 La estable 3.0.0 está en [`main`](https://github.com/dragonmoon1522/KathWare-SubtitleReader/tree/main).
 En esta rama sigo con el desarrollo para próximas versiones. El paquete estable
 lo genero desde `main`; la etiqueta de esta rama sigue siendo beta.
+
+Esta beta incorpora [lectores por renderizador](docs/renderers-3.1.md), reutilizables
+sin condiciones por hostname, y [OCR local e IA opcional](docs/ocr-ia-3.1.md).
+Accessibility Player comparte el reconocimiento y la salida de voz. La entrega
+sigue en pruebas; no fue publicada en tiendas. La adaptación estable de Firefox
+se genera desde main y mantiene 3.0.0. Edge usa el ZIP estable aprobado para Chrome.
 
 Además de las correcciones compartidas con la estable, acá mantengo la búsqueda
 ampliada de selectores, la preparación de reportes y las herramientas de medición

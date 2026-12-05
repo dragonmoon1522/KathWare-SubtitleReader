@@ -94,7 +94,7 @@ function fixture(hostname = 'www.crunchyroll.com') {
   context.requestAnimationFrame = fn => context.setTimeout(fn, 16);
   vm.createContext(context);
   const load = file => vm.runInContext(fs.readFileSync(path.join(base, file), 'utf8'), context);
-  load('content/core/kwsr.platforms.js'); load('content/core/kwsr.visual.js'); load('content/adapters/kwsr.consoleRenderers.js');
+  load('content/core/kwsr.renderers.js'); load('content/core/kwsr.platforms.js'); load('content/core/kwsr.visual.js'); load('content/readers/kwsr.incremental.js');
   return {
     KWSR, context, document, body, player, video, spoken, logs, handlers, load,
     node(tag = 'div', attrs = {}, text = '', parent = player) { return parent.appendChild(new Element(tag, attrs, text)); },

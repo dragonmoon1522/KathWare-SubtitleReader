@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Empaqueta la misma extensión para Chrome y otros Chromium, sin publicarla.
+"""Empaqueta la misma extensión para Chromium y Firefox, sin publicarla.
 
 No necesita dependencias externas. La versión y el estado beta se toman del
 manifest de Extension; este script nunca convierte una beta en estable.
@@ -16,7 +16,38 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "Extension"
-TARGETS = ("chrome", "chromium")
+TARGETS = ("chrome", "chromium", "firefox")
+FIREFOX_ID = "subtitlereader@kathware.com.ar"
+
+
+def browser_manifest(manifest, target):
+    """Adapta sólo metadatos; todos los lectores conservan su código original."""
+    manifest = json.loads(json.dumps(manifest))
+    if target not in TARGETS:
+        raise ValueError(f"Navegador no válido: {target}")
+    if target in {"chromium", "firefox"}:
+        manifest.pop("update_url", None)
+        manifest.pop("key", None)
+    if target == "firefox":
+        manifest.pop("minimum_chrome_version", None)
+        manifest.pop("version_name", None)
+        background = manifest.get("background", {})
+        worker = background.pop("service_worker", None)
+        if worker:
+            background["scripts"] = [worker]
+            if manifest.get("options_ui", {}).get("page") == "recognition/settings.html":
+                background["scripts"] = ["shared/kwsr.recognition.js", "background/recognition.js", worker]
+        gecko = manifest.setdefault("browser_specific_settings", {}).setdefault("gecko", {})
+        gecko.setdefault("id", FIREFOX_ID)
+        gecko.setdefault("strict_min_version", "140.0")
+        manifest["browser_specific_settings"].setdefault("gecko_android", {"strict_min_version": "142.0"})
+        # La estable procesa localmente y no transmite datos. Las betas con IA
+        # declaran el envío optativo por separado, sin falsear esta declaración.
+        collection = {"required": ["none"]}
+        if manifest.get("options_ui", {}).get("page") == "recognition/settings.html":
+            collection["optional"] = ["websiteContent", "authenticationInfo"]
+        gecko.setdefault("data_collection_permissions", collection)
+    return manifest
 
 
 def referenced_files(manifest):
@@ -32,6 +63,8 @@ def referenced_files(manifest):
     action = manifest.get("action", {})
     if action.get("default_popup"):
         yield action["default_popup"]
+    if manifest.get("options_ui", {}).get("page"):
+        yield manifest["options_ui"]["page"]
     icons = action.get("default_icon", {})
     yield from icons.values() if isinstance(icons, dict) else [icons]
 
@@ -69,13 +102,12 @@ def write_entry(archive, name, content):
 
 def build(target, output_dir, source=SOURCE):
     source = source.resolve()
-    manifest = json.loads((source / "manifest.json").read_text(encoding="utf-8"))
-    if target == "chromium":
-        # Cada tienda administra su identidad y sus actualizaciones.
-        manifest.pop("update_url", None)
-        manifest.pop("key", None)
+    original = json.loads((source / "manifest.json").read_text(encoding="utf-8"))
+    label = original.get("version_name", original["version"])
+    manifest = browser_manifest(original, target)
     validate_manifest(manifest, source)
-    label = manifest.get("version_name", manifest["version"])
+    if not re.fullmatch(r"[A-Za-z0-9._+-]+", label):
+        raise ValueError("version_name no puede usarse como nombre de archivo.")
     if output_dir.resolve().is_relative_to(source):
         raise ValueError("La salida debe estar fuera de Extension.")
     output_dir.mkdir(parents=True, exist_ok=True)

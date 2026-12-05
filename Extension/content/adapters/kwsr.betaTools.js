@@ -67,15 +67,9 @@
   }
 
   function getDebugState() {
-    let shadowCandidate = null;
-    try {
-      const c = KWSR.openShadowCaptions?.getCandidate?.();
-      if (c) shadowCandidate = { text: c.text || "", score: c.score || 0 };
-    } catch {}
-
     let liveCandidate = null;
     try {
-      const c = KWSR.consoleRenderers?.getRendererText?.(platform());
+      const c = KWSR.incremental?.getRendererText?.();
       if (c?.text) liveCandidate = c;
     } catch {}
 
@@ -91,6 +85,8 @@
       modoNarrador: S.modoNarradorGlobal,
       fuenteConfigurada: S.fuenteSubGlobal,
       fuenteEfectiva: S.effectiveFuente,
+      renderer: S.visualSelectorChoice?.source || null,
+      recognition: KWSR.recognition?.getState?.() || null,
       visualSelectorUsed: S.visualSelectorUsed || "",
       selectorSearch: KWSR.visual?.getSelectorSearchState?.() || null,
       visualObserverActive: !!S.visualObserverActive,
@@ -103,10 +99,10 @@
       debug: !!CFG.debug,
       debugVisual: !!CFG.debugVisual,
       liveCandidate,
-      groupedLineCandidate: platform() === "vix" ? KWSR.visual?.getGroupedLineCandidate?.() : null,
+      groupedLineCandidate: S.visualSelectorChoice?.source === "grouped-table" ? KWSR.visual?.getGroupedLineCandidate?.() : null,
       lastVisualText: S._visualLastText || "",
       lastEmittedText: S.lastEmitText || "",
-      shadowCandidate,
+      openShadowRoots: Math.max(0, (KWSR.renderers?.roots?.().length || 1) - 1),
       video: getVideoDebug(),
       embeddedFrames: document.querySelectorAll("iframe").length,
       url: location.href,
@@ -185,6 +181,8 @@
     const engine =
       S.effectiveFuente === "track" ? "TRACK" :
       S.effectiveFuente === "visual" ? "VISUAL" :
+      S.effectiveFuente === "ocr" ? "OCR local" :
+      S.effectiveFuente === "ai" ? "IA" :
       "AUTO";
 
     S.overlayStatus.textContent =

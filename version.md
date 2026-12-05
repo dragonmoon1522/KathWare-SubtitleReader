@@ -1,9 +1,27 @@
 ## Historial de Versiones KathWare SubtitleReader
 
-**Última actualización:** 2026-11-26
+**Última actualización:** 2026-12-05
 **Autora:** Katherine Vargas [(KathWare)](https://kathware.com.ar)
 
 ---
+
+### 3.1.0-beta: lectores reutilizables, OCR e IA (2026-12-05)
+
+- Registro de renderizadores independiente del hostname, con recorrido de DOM y
+  Shadow Roots abiertos y políticas para bloques, filas y texto incremental.
+- Lectores de segmentos y líneas desplazables conservan sus algoritmos probados;
+  la selección se realiza por estructuras presentes en el reproductor.
+- OCR Tesseract.js 7.0.0 con datos español/inglés empaquetados; captura de la pestaña
+  activa y recorte configurable, incluidos subtítulos gráficos superpuestos.
+- Gemini/OpenAI optativos con API key propia, clave de sesión, límite de consultas
+  y descarte de resultados tardíos. Solicitudes verificadas con servicios simulados.
+- Accessibility Player comparte voz y reconocimiento; se genera un HTML autónomo
+  con OCR sin conexión. Mantiene SRT/VTT y controles existentes.
+- Empaquetador Firefox: proceso de fondo compatible, ID y declaración de datos.
+  El ZIP estable 3.0.0 se genera usando el checkout de main, con recursos idénticos
+  salvo el manifest y la inclusión de la licencia. Edge mantiene el ZIP de Chrome.
+- Validación pendiente de la beta con NVDA, cuentas reales, IA con claves y Stremio.
+  Ver [uso, pruebas y limitaciones](docs/ocr-ia-3.1.md).
 
 ### Toques finales: controles y lectura por turnos (2026-11-26)
 

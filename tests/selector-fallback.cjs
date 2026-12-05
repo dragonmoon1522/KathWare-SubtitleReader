@@ -24,21 +24,21 @@ test('each existing DOM profile can be reused on an unverified site', () => {
     plyr: f => f.node('span', { class: 'plyr__caption' }, 'Subtítulo de ejemplo.', f.node('div', { class: 'plyr__captions' }))
   };
   for (const [name, make] of Object.entries(build)) {
-    const f = fixture(); make(f); f.start();
+    const f = fixture(); make(f); f.start(); f.advance(1250); f.KWSR.visual.pollVisualTick();
     assert.deepEqual(f.spoken, ['Subtítulo de ejemplo.'], name);
     assert.equal(f.KWSR.state.visualSelectorChoice.fallback, true, name);
   }
 });
 
-test('a verified site keeps its own working bank before foreign matches', () => {
+test('specific renderers precede generic matches regardless of hostname', () => {
   const f = fixture('www.disneyplus.com');
   f.node('span', { class: 'hive-subtitle-renderer-line' }, 'Subtítulo propio.');
   f.node('span', { class: 'playkit-subtitle' }, 'Otro candidato.');
   f.start();
   f.KWSR.state.visualDirty = true; f.KWSR.visual.pollVisualTick(true);
   assert.deepEqual(f.spoken, ['Subtítulo propio.']);
-  assert.equal(f.KWSR.state.visualSelectorChoice.source, 'disney');
-  assert.equal(f.KWSR.state.visualSelectorChoice.fallback, false);
+  assert.equal(f.KWSR.state.visualSelectorChoice.source, 'hive');
+  assert.equal(f.KWSR.state.visualSelectorChoice.fallback, true);
 });
 
 test('an unavailable native bank also permits another compatible profile', () => {
@@ -110,11 +110,9 @@ test('native tracks, OFF and absent videos are not reported as incompatible', ()
   assert.equal(f.KWSR.visual.getSelectorSearchState().status, 'no-video');
 });
 
-test('the already-existing open Shadow DOM fallback is reported as a successful match', () => {
-  const f = fixture(); f.start();
-  f.KWSR.openShadowCaptions = { getCandidate: () => ({ text: 'Subtítulo en componente.' }) };
-  assert.equal(f.KWSR.visual.getSelectorSearchState().status, 'matched');
-  assert.equal(f.KWSR.visual.getSelectorSearchState().selected.source, 'open-shadow');
+test('diagnostics identify the renderer independently of the detected platform', () => {
+  const f = fixture('www.youtube.com'); f.node('span', { class: 'playkit-subtitle' }, 'Otra forma de renderizar.');
+  f.start(); assert.equal(f.KWSR.visual.getSelectorSearchState().selected.source, 'playkit');
 });
 
 test('native ViX grouping retains two lines and can deliver an identical cue after a gap', () => {
