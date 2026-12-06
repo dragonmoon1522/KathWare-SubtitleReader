@@ -11,12 +11,15 @@ Mantengo su documentación y su historial separados de SubtitleReader. También
 documento aparte la adaptación para WPCode Lite: instalar el snippet en mi sitio
 y usar el reproductor local son entregas distintas.
 
-## Desarrollo 3.1.0-beta
+## Desarrollo 3.1.0-beta.2
 
 Agrega OCR local e IA opcional, con los módulos de reconocimiento y voz de
 SubtitleReader. [Instrucciones, compilación autónoma y límites](../docs/ocr-ia-3.1.md).
 Los controles de reproducción y la carga SRT/VTT siguen disponibles. La beta se
 prueba por separado de la versión publicada del sitio.
+La detección busca en toda la imagen y sigue los cambios de los subtítulos sin
+pedir su ubicación. Para IA, proveedor y API key son las opciones básicas; el
+selector de modelos y la zona manual quedan en opciones avanzadas.
 
 ## Probar el reproductor local
 
@@ -58,11 +61,10 @@ python3 scripts/build_player.py
 node --test tests/local-player.cjs
 ```
 
-Los comandos se ejecutan desde la raíz del repositorio. Las nueve pruebas del
-Player pasaron con DOM, archivos y síntesis simulados. La ejecución de Chromium
-quedó bloqueada por restricciones de sockets, así que esas pruebas no acreditan
-audio real ni lectura de NVDA.
+Los comandos se ejecutan desde la raíz del repositorio. También se prueba el
+HTML autónomo con OCR real de píxeles sin conexión, frases superiores y en
+movimiento y pantalla completa, en Chromium y Firefox. La síntesis y las API de
+IA se verifican con respuestas simuladas; queda probar NVDA y cuentas reales.
 
-El archivo preparado conserva un identificador interno `3.0.0` tomado de la
-base compartida. No lo uso para anunciar una versión independiente del Player:
-por ahora registro sus cambios por fecha en [su historial](version.md).
+La compilación de desarrollo se identifica como `3.1.0-beta.2`. Los cambios del
+Player se registran por separado en [su historial](version.md).

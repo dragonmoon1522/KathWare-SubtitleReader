@@ -1,6 +1,6 @@
 // Iframe propio, aislado del sitio: ejecuta Tesseract y su worker empaquetados.
 (() => {
-  let worker = null, language = '', busy = false;
+  let worker = null, language = '', busy = false, context = '';
   window.addEventListener('message', async event => {
     if (event.source !== parent || event.data?.channel !== 'kwsr.ocr') return;
     const { id, image, lang } = event.data;
@@ -13,7 +13,8 @@
         await worker?.terminate(); language = lang === 'eng' ? 'eng' : 'spa';
         worker = await KathWareRecognition.createOCR(Tesseract, { base: chrome.runtime.getURL('vendor/tesseract'), language });
       }
-      reply({ text: await worker.recognize(image) });
+      if (context !== event.data.context) { worker.reset(); context = event.data.context; }
+      reply({ text: await worker.recognize(image, { regionMode: event.data.regionMode }) });
     } catch { worker = null; reply({ error: 'No se pudo iniciar el OCR local. Revisá los archivos del paquete.' }); }
     finally { busy = false; }
   });

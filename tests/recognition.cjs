@@ -69,13 +69,22 @@ test('providers receive only the cropped image and require consent before any fe
     requests.push({url,options});return{ok:true,json:async()=>url.includes('google')?{candidates:[{content:{parts:[{text:'{"isSubtitle":true,"text":"Hola."}'}]}}]}:{output:[{content:[{type:'output_text',text:'{"isSubtitle":true,"text":"Hola."}'}]}]}};
   };
   const image='data:image/png;base64,YQ==';
-  await assert.rejects(api.readAI(image,{model:'vision-model'},'secret',null,fetcher),/Activá/);assert.equal(requests.length,0);
-  assert.equal(await api.readAI(image,{consent:true,model:'vision-model'},'secret',null,fetcher),'Hola.');
+  await assert.rejects(api.readAI(image,{model:'vision-model',modelSelectionVersion:2},'secret',null,fetcher),/Activá/);assert.equal(requests.length,0);
+  assert.equal(await api.readAI(image,{consent:true,model:'vision-model',modelSelectionVersion:2},'secret',null,fetcher),'Hola.');
   assert.ok(!requests[0].url.includes('secret'));assert.equal(requests[0].options.headers['x-goog-api-key'],'secret');
-  assert.equal(await api.readAI(image,{consent:true,provider:'openai',model:'vision-model'},'secret',null,fetcher),'Hola.');
+  assert.equal(await api.readAI(image,{consent:true,provider:'openai',model:'vision-model',modelSelectionVersion:2},'secret',null,fetcher),'Hola.');
   assert.equal(JSON.parse(requests[1].options.body).store,false);
   assert.equal(JSON.parse(requests[1].options.body).input[0].content[1].image_url,image);
 });
 test('HTTP failures do not reflect provider response bodies or credentials',async()=>{
-  const{api}=fixture();await assert.rejects(api.readAI('data:image/png;base64,YQ==',{consent:true,model:'model'},'secret',null,async()=>({ok:false,status:401})),/HTTP 401/);
+  const{api}=fixture();await assert.rejects(api.readAI('data:image/png;base64,YQ==',{consent:true,model:'model',modelSelectionVersion:2},'secret',null,async()=>({ok:false,status:401})),/HTTP 401/);
+});
+
+
+test('permanent AI request failures stop repeating until settings are changed',async()=>{
+  let calls=0;const error=Object.assign(Error('Solicitud incorrecta'),{fatal:true});
+  const f=fixture({recognize:async()=>{calls++;throw error}});f.app.state.effectiveFuente='ai';
+  await f.reader.tick();f.advance(10000);f.frame('second');await f.reader.tick();
+  assert.equal(calls,1);assert.equal(f.reader.getState().blocked,true);
+  f.reader.reset();await f.reader.tick();assert.equal(calls,2);
 });

@@ -7,6 +7,22 @@ Este historial corresponde al reproductor local. El snippet de WPCode Lite
 lleva sus propias notas de integración. La versión 3.0.0 de SubtitleReader no
 define una versión o publicación del Player.
 
+## 3.1.0-beta.2 — OCR e IA con búsqueda automática
+
+El HTML autónomo incorpora Tesseract.js y datos ES/EN para reconocer subtítulos
+incrustados sin conexión. Busca en toda la imagen, agrupa líneas y sigue sus
+cambios de posición. La zona fija queda como alternativa avanzada.
+
+La IA optativa usa proveedor y API key, con un modelo rápido automático y un
+selector avanzado que conserva la misma clave. Puede comprobar el catálogo sin
+enviar imágenes. Los errores distinguen parámetros, permisos, clave y cuota;
+los permanentes detienen los reintentos hasta reiniciar o cambiar las opciones.
+
+Se mantienen SRT/VTT, lector de pantalla, voces y controles. Reconocimiento y voz
+se comparten con SubtitleReader. Las pruebas en Chromium y Firefox leen píxeles
+reales arriba y en movimiento, incluso en pantalla completa. Quedan NVDA en
+Windows, claves reales de IA, Stremio y contenidos protegidos.
+
 ## 25/11/2026 — documentación por proyecto
 
 Separé el README y el historial del Player de los de la extensión y de los del

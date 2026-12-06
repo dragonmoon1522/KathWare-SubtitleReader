@@ -7,7 +7,7 @@
   const pending = new Map();
   function message(request) {
     return new Promise((resolve, reject) => api.runtime.sendMessage(request, result => {
-      if (api.runtime.lastError || result?.error) reject(Error(result?.error || 'No se pudo conectar con el motor de reconocimiento.'));
+      if (api.runtime.lastError || result?.error) reject(Object.assign(Error(result?.error || 'No se pudo conectar con el motor de reconocimiento.'), { fatal: !!result?.fatal, status: result?.status, code: result?.code }));
       else resolve(result || {});
     }));
   }
@@ -58,7 +58,7 @@
       pending.set(id, { resolve: text => { signal.removeEventListener('abort', abort); resolve(text); },
         reject: error => { signal.removeEventListener('abort', abort); reject(error); } });
       signal.addEventListener('abort', abort, { once: true });
-      iframe.contentWindow.postMessage({ channel: 'kwsr.ocr', id, image, lang: config.language }, new URL(iframe.src).origin);
+      iframe.contentWindow.postMessage({ channel: 'kwsr.ocr', id, image, lang: config.language, regionMode: config.regionMode, context: S.currentVideoKey || '' }, new URL(iframe.src).origin);
     });
   }
   async function capture(video, config, signal) {

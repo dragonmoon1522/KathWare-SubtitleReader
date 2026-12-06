@@ -5,6 +5,24 @@
 
 ---
 
+### 3.1.0-beta.2: búsqueda automática y configuración de IA
+
+- Búsqueda en todo el video por defecto; OCR agrupa líneas y compara sus cambios
+  y posiciones entre capturas para seguir subtítulos que se desplazan. El recorte
+  fijo queda como opción avanzada y no requiere intervención para empezar.
+- La IA también recibe la imagen completa del video y busca subtítulos en
+  cualquier posición, descartando controles, logos y carteles de la escena.
+- Proveedor y API key como configuración básica. Elección automática de un modelo
+  rápido y selector de modelos en opciones avanzadas, con la misma clave. Los
+  identificadores de la primera beta se migran a Automático.
+- Comprobación de clave y catálogo sin enviar imágenes. Los errores muestran el
+  detalle del proveedor con la clave ocultada y distinguen parámetros, permisos,
+  autenticación y cuota. Los errores permanentes detienen los reintentos hasta
+  cambiar la configuración o reiniciar la lectura.
+- Cambios compartidos por extensión y Accessibility Player. Pruebas con OCR real
+  de frases superiores y en movimiento, configuración por teclado y pantalla
+  completa en Chromium y Firefox; API de IA verificada con respuestas simuladas.
+
 ### 3.1.0-beta: lectores reutilizables, OCR e IA (2026-12-05)
 
 - Registro de renderizadores independiente del hostname, con recorrido de DOM y

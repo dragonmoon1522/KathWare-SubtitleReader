@@ -1,25 +1,30 @@
 <!doctype html><html lang="es"><meta charset="utf-8"><title>OCR e IA — KathWare SubtitleReader</title>
-<style>body{font:1rem system-ui;max-width:45rem;margin:2rem auto;padding:1rem}label{display:block;margin-top:1rem}input,select,button{font:inherit}fieldset{margin:1rem 0}input[type=number]{width:6rem}:focus-visible{outline:3px solid #087ad0}</style>
+<style>body{font:1rem system-ui;max-width:45rem;margin:2rem auto;padding:1rem}label{display:block;margin-top:1rem}input,select,button{font:inherit}fieldset,details{margin:1rem 0}input[type=number]{width:6rem}:focus-visible{outline:3px solid #087ad0}[hidden]{display:none!important}</style>
 <h1>OCR e IA</h1>
-<p>El OCR trabaja localmente. La IA envía sólo el recorte elegido al proveedor que configures. La API key se conserva durante esta sesión del navegador y se elimina al cerrarlo.</p>
+<p>SubtitleReader busca los subtítulos en toda la imagen del video y sigue sus cambios. El OCR trabaja localmente.</p>
 <form id="settings">
-<fieldset><legend>Zona del video que contiene los subtítulos</legend>
-<p>Los valores son porcentajes del video: 0 es el inicio y 100 el final. Un recorte más ajustado reduce el texto ajeno a los subtítulos.</p>
-<label for="top">Desde arriba (%)</label><input id="top" type="number" min="0" max="95" value="65" required>
-<label for="bottom">Hasta abajo (%)</label><input id="bottom" type="number" min="5" max="100" value="100" required>
-<label for="left">Desde la izquierda (%)</label><input id="left" type="number" min="0" max="95" value="0" required>
-<label for="right">Hasta la derecha (%)</label><input id="right" type="number" min="5" max="100" value="100" required>
+<fieldset><legend>Reconocimiento local</legend>
 <label for="language">Idioma del OCR</label><select id="language"><option value="spa">Español</option><option value="eng">Inglés</option></select>
-</fieldset>
+<details><summary>Opciones avanzadas de detección</summary>
+<label for="regionMode">Zona donde buscar</label><select id="regionMode"><option value="auto">Buscar automáticamente en todo el video</option><option value="manual">Usar una zona fija configurada manualmente</option></select>
+<div id="manual-region" hidden>
+<label for="top">Desde arriba (%)</label><input id="top" type="number" min="0" max="95" value="65">
+<label for="bottom">Hasta abajo (%)</label><input id="bottom" type="number" min="5" max="100" value="100">
+<label for="left">Desde la izquierda (%)</label><input id="left" type="number" min="0" max="95" value="0">
+<label for="right">Hasta la derecha (%)</label><input id="right" type="number" min="5" max="100" value="100">
+</div></details></fieldset>
 <fieldset><legend>Reconocimiento con IA</legend>
-<label for="provider">Proveedor</label><select id="provider"><option value="gemini">Gemini</option><option value="openai">OpenAI</option></select>
-<label for="model">Nombre del modelo con visión de tu cuenta</label><input id="model" type="text" autocomplete="off" aria-describedby="model-help">
-<p id="model-help">Usá el identificador del modelo que tengas habilitado en la API de tu proveedor.</p>
+<label for="provider">Proveedor de IA</label><select id="provider"><option value="gemini">Gemini</option><option value="openai">OpenAI</option></select>
 <label for="key">API key de este proveedor</label><input id="key" type="password" autocomplete="off" spellcheck="false">
+<p>Se usa un modelo rápido automáticamente. Tu clave se conserva durante esta sesión del navegador.</p>
+<button type="button" id="check">Comprobar clave y opciones disponibles</button>
+<label><input id="consent" type="checkbox">Permitir enviar imágenes del video al proveedor elegido para encontrar y leer los subtítulos. Las consultas pueden consumir cuota o generar cargos.</label>
+<details><summary>Opciones avanzadas de IA</summary>
+<label for="model">Modelo</label><select id="model" aria-describedby="model-help"><option value="auto">Automático — recomendado</option></select>
+<p id="model-help">Elegí una opción si querés cambiar el modelo. No hace falta escribir identificadores.</p>
 <label for="interval">Intervalo entre consultas (milisegundos)</label><input id="interval" type="number" min="1000" max="30000" value="2000" required>
 <label for="maxRequests">Máximo de consultas por sesión de lectura</label><input id="maxRequests" type="number" min="1" max="10000" value="120" required>
-<label><input id="consent" type="checkbox">Permitir enviar la zona de subtítulos al proveedor elegido al usar la fuente IA. Las consultas pueden consumir su cuota o generar cargos.</label>
-</fieldset>
+</details></fieldset>
 <button type="submit">Guardar configuración</button> <button type="button" id="forget">Borrar todas las API keys de esta sesión</button>
 </form><p id="status" role="status"></p>
 <script src="../shared/kwsr.recognition.js"></script><script src="settings.js"></script></html>

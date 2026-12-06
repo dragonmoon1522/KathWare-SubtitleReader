@@ -5,6 +5,7 @@
   const read = (area, keys) => new Promise(resolve => api.storage[area].get(keys, resolve));
   let lastCapture = 0;
   const requests = new Map();
+  api.storage.onChanged?.addListener((changes, area) => { if (area === 'session' && changes.kwsRecognitionKeys) KathWareRecognition.forgetModels(); });
   api.runtime.onMessage.addListener((request, sender, respond) => {
     if (!['kwsr.capture', 'kwsr.ai', 'kwsr.ai.cancel', 'kwsr.settings'].includes(request?.action)) return false;
     if (sender.id !== api.runtime.id || !sender.tab) { respond({ error: 'Origen de reconocimiento no válido.' }); return false; }
@@ -32,7 +33,8 @@
       const timeout = setTimeout(() => controller.abort(), 15000);
       try { return { text: await KathWareRecognition.readAI(request.image, config, key, controller.signal) }; }
       finally { clearTimeout(timeout); requests.delete(id); }
-    })().then(respond, error => respond({ error: error.name === 'AbortError' ? 'Solicitud cancelada.' : error.message }));
+    })().then(respond, error => respond({ error: error.name === 'AbortError' ? 'Solicitud cancelada.' : error.message,
+      fatal: !!error.fatal, status: error.status || null, code: error.code || null }));
     return true;
   });
 })();

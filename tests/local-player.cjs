@@ -6,7 +6,7 @@ test('the generated player remains isolated from the streaming extension namespa
   const f=fixture();
   assert.equal(f.context.window.KWSR,f.original);
   assert.notEqual(f.app,f.original);
-  assert.equal(f.app.version,'3.1.0-beta');
+  assert.equal(f.app.version,'3.1.0-beta.2');
   assert.equal(f.app.voice.getTTSState().revision,f.original.voice.getTTSState().revision);
 });
 

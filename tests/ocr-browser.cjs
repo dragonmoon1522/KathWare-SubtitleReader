@@ -10,7 +10,7 @@ test('standalone Player reads burned-in subtitles offline and in fullscreen',asy
   const page=await browser.newPage({viewport:{width:1000,height:1000}});t.after(()=>page.close());
   const errors=[],network=[];page.on('pageerror',error=>errors.push(error.message));
   await page.route(/^https?:/,route=>{network.push(route.request().url());route.abort()});
-  const file=process.env.KWSR_STANDALONE_PLAYER || '../deliverables/kathware-accessibility-player-3.1.0-beta.html';
+  const file=process.env.KWSR_STANDALONE_PLAYER || '../deliverables/kathware-accessibility-player-3.1.0-beta.2.html';
   await page.goto(pathToFileURL(path.resolve(__dirname,'..',file)).href);
   await page.evaluate(async()=>{
     const video=document.getElementById('videoPlayer'),canvas=document.createElement('canvas');canvas.width=640;canvas.height=360;
@@ -36,4 +36,27 @@ test('standalone Player reads burned-in subtitles offline and in fullscreen',asy
   });
   assert.deepEqual(pixels,{masked:0,caption:255});
   assert.deepEqual(network,[]);assert.deepEqual(errors,[]);
+});
+test('automatic OCR finds upper captions and follows moving text without region settings',async t=>{
+  const page=await browser.newPage({viewport:{width:1000,height:1000}});t.after(()=>page.close());
+  const file=process.env.KWSR_STANDALONE_PLAYER || '../deliverables/kathware-accessibility-player-3.1.0-beta.2.html';
+  await page.goto(pathToFileURL(path.resolve(__dirname,'..',file)).href);
+  await page.evaluate(async()=>{
+    const video=document.getElementById('videoPlayer'),canvas=document.createElement('canvas');canvas.width=640;canvas.height=360;
+    const ctx=canvas.getContext('2d');window.caption='Primera frase arriba.';window.captionX=320;window.captionY=95;window.moving=false;
+    setInterval(()=>{
+      ctx.fillStyle='black';ctx.fillRect(0,0,640,360);ctx.fillStyle='white';ctx.font='bold 20px sans-serif';ctx.textAlign='left';ctx.fillText('CANAL',15,32);
+      ctx.font='bold 32px sans-serif';ctx.textAlign='center';ctx.fillText(window.caption,window.captionX,window.captionY);
+      if(window.moving)window.captionX=220+Math.round(Math.sin(Date.now()/600)*70);
+    },100);
+    video.muted=true;video.srcObject=canvas.captureStream(10);await video.play();
+  });
+  await page.selectOption('#kwp-source','ocr');await page.selectOption('#modoNarrador','lector');
+  assert.equal(await page.locator('#kwp-region').inputValue(),'auto');
+  assert.equal(await page.locator('#kwp-manual-region').isVisible(),false);
+  await page.waitForFunction(()=>document.getElementById('sub-accesible').textContent.includes('Primera'),{timeout:30000});
+  assert.ok(!(await page.locator('#sub-accesible').textContent()).includes('CANAL'));
+  await page.evaluate(()=>{window.caption='Texto que se mueve.';window.captionY=215;window.moving=true});
+  await page.waitForFunction(()=>document.getElementById('sub-accesible').textContent.includes('mueve'),{timeout:20000});
+  assert.ok(!(await page.locator('#sub-accesible').textContent()).includes('CANAL'));
 });
