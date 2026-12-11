@@ -10,7 +10,7 @@ test('standalone Player reads burned-in subtitles offline and in fullscreen',asy
   const page=await browser.newPage({viewport:{width:1000,height:1000}});t.after(()=>page.close());
   const errors=[],network=[];page.on('pageerror',error=>errors.push(error.message));
   await page.route(/^https?:/,route=>{network.push(route.request().url());route.abort()});
-  const file=process.env.KWSR_STANDALONE_PLAYER || '../deliverables/kathware-accessibility-player-3.1.0-beta.2.html';
+  const file=process.env.KWSR_STANDALONE_PLAYER || `dist/kathware-accessibility-player-${require('../Extension/manifest.json').version_name}.html`;
   await page.goto(pathToFileURL(path.resolve(__dirname,'..',file)).href);
   await page.evaluate(async()=>{
     const video=document.getElementById('videoPlayer'),canvas=document.createElement('canvas');canvas.width=640;canvas.height=360;
@@ -39,7 +39,7 @@ test('standalone Player reads burned-in subtitles offline and in fullscreen',asy
 });
 test('automatic OCR finds upper captions and follows moving text without region settings',async t=>{
   const page=await browser.newPage({viewport:{width:1000,height:1000}});t.after(()=>page.close());
-  const file=process.env.KWSR_STANDALONE_PLAYER || '../deliverables/kathware-accessibility-player-3.1.0-beta.2.html';
+  const file=process.env.KWSR_STANDALONE_PLAYER || `dist/kathware-accessibility-player-${require('../Extension/manifest.json').version_name}.html`;
   await page.goto(pathToFileURL(path.resolve(__dirname,'..',file)).href);
   await page.evaluate(async()=>{
     const video=document.getElementById('videoPlayer'),canvas=document.createElement('canvas');canvas.width=640;canvas.height=360;

@@ -1,13 +1,13 @@
 # KathWare SubtitleReader
 
 **Autora:** Katherine Vargas · [KathWare](https://kathware.com.ar)
-**Documentación actualizada:** 05/12/2026
+**Documentación actualizada:** 11/12/2026
 
 Desarrollé SubtitleReader para escuchar los subtítulos de las plataformas de
 video con un lector de pantalla o con las voces del navegador. También agregué
 controles accesibles para los reproductores que todavía los necesitan.
 
-## Rama de desarrollo: 3.1.0-beta.2
+## Rama de desarrollo: 3.1.0-beta.3
 
 La estable 3.0.0 está en [`main`](https://github.com/dragonmoon1522/KathWare-SubtitleReader/tree/main).
 En esta rama sigo con el desarrollo para próximas versiones. El paquete estable
@@ -27,6 +27,8 @@ ampliada de selectores, la preparación de reportes y las herramientas de medici
 de Flow. Todavía me falta probar sitios nuevos, como Crunchyroll, en el servicio
 real. Los detalles están en [compatibilidad y reportes](docs/compatibilidad-y-reportes.md)
 y [medición de Flow](docs/flow-timing.md).
+
+El plan de esta ronda está en [pruebas de beta.3](docs/pruebas-beta.3.md).
 
 ## Archivos de la rama estable
 
