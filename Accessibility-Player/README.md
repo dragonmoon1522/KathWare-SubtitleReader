@@ -11,7 +11,7 @@ Mantengo su documentación y su historial separados de SubtitleReader. También
 documento aparte la adaptación para WPCode Lite: instalar el snippet en mi sitio
 y usar el reproductor local son entregas distintas.
 
-## Desarrollo 3.1.0-beta.2
+## Desarrollo 3.1.0-beta.3
 
 Agrega OCR local e IA opcional, con los módulos de reconocimiento y voz de
 SubtitleReader. [Instrucciones, compilación autónoma y límites](../docs/ocr-ia-3.1.md).
@@ -66,5 +66,5 @@ HTML autónomo con OCR real de píxeles sin conexión, frases superiores y en
 movimiento y pantalla completa, en Chromium y Firefox. La síntesis y las API de
 IA se verifican con respuestas simuladas; queda probar NVDA y cuentas reales.
 
-La compilación de desarrollo se identifica como `3.1.0-beta.2`. Los cambios del
+La compilación de desarrollo se identifica como `3.1.0-beta.3`. Los cambios del
 Player se registran por separado en [su historial](version.md).

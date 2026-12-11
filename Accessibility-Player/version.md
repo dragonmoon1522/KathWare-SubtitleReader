@@ -1,5 +1,10 @@
 # Historial de KathWare Accessibility Player
 
+## 3.1.0-beta.3 — ronda de validación del 11/12/2026
+
+Preparo una nueva identificación instalable (3.1.0.2) sobre las funciones de beta.2 y sincronizo extensión, reproductor y documentación. La prueba de OCR toma la versión del manifiesto y utiliza el HTML generado en `dist`. Agrego una guía para las pruebas reales, incluido Stremio, que continúa pendiente de verificación. No promuevo la beta a estable ni publico en tiendas.
+
+
 **Autora:** Katherine Vargas
 **Documentación actualizada:** 25/11/2026
 

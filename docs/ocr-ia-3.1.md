@@ -1,4 +1,4 @@
-# OCR e IA — 3.1.0-beta.2
+# OCR e IA — 3.1.0-beta.3
 
 ## Uso en la extensión
 
@@ -83,7 +83,7 @@ consumir cuota o generar cargos según la cuenta y el modelo elegido.
 npm ci --prefix tooling/ocr --ignore-scripts
 python3 scripts/vendor_ocr.py
 python3 scripts/build_player.py
-python3 scripts/build_player.py --standalone --output dist/kathware-accessibility-player-3.1.0-beta.2.html
+python3 scripts/build_player.py --standalone --output dist/kathware-accessibility-player-3.1.0-beta.3.html
 python3 scripts/package_extension.py --target chrome
 ```
 
